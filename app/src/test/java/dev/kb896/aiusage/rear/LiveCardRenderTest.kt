@@ -107,5 +107,7 @@ class LiveCardRenderTest {
         // A word too wide for any line keeps its line whole (it fades), it is not split.
         assertEquals(listOf("Kronprinsessegata", "1"), NativeKit.wrap("Kronprinsessegata 1", 50f, 2, m))
         assertEquals(emptyList<String>(), NativeKit.wrap("  ", 50f, 2, m))
+        // A clock after a Chinese word stays with it.
+        assertEquals(listOf("12 分钟 · 4.2 公里 ·", "上午10:42"), NativeKit.wrap("12 分钟 · 4.2 公里 · 上午10:42", 170f, 2, m))
     }
 }

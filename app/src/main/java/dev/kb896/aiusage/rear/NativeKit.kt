@@ -145,20 +145,18 @@ object NativeKit {
         return out
     }
 
-    /** Where a line may break: a word with the spaces after it, or one CJK character. */
+    /**
+     * Where a line may break: after a space, and between two CJK characters. Not between a CJK
+     * character and a Latin one, so "上午10:42" or "1.5公里" stays whole on its line.
+     */
     private fun units(t: String): List<String> {
         val out = ArrayList<String>()
         val sb = StringBuilder()
         fun flush() { if (sb.isNotEmpty()) { out += sb.toString(); sb.clear() } }
-        var i = 0
-        while (i < t.length) {
-            val c = t[i]
-            when {
-                cjk(c) -> { flush(); out += c.toString() }
-                c == ' ' -> { sb.append(c); flush() }
-                else -> sb.append(c)
-            }
-            i++
+        for ((i, c) in t.withIndex()) {
+            if (i > 0 && cjk(c) && cjk(t[i - 1])) flush()
+            sb.append(c)
+            if (c == ' ') flush()
         }
         flush()
         return out

@@ -163,6 +163,8 @@ class LiveCardPainter(private val face: Typeface) {
             val dy = if (card.heroMono) heroBox.centerY() - dh / 2f else heroBox.bottom - dh
             rect.set(dx, dy, dx + dw, dy + dh)
             paint.colorFilter = if (card.heroMono) PorterDuffColorFilter(NativeKit.WHITE, PorterDuff.Mode.SRC_IN) else null
+            // Opaque: the paint still carries whatever the bar's track left on it.
+            paint.color = NativeKit.WHITE
             canvas.drawBitmap(hero, null, rect, paint)
             paint.colorFilter = null
         }
@@ -185,6 +187,7 @@ class LiveCardPainter(private val face: Typeface) {
                         val s = ACTION_ICON / maxOf(icon.width, icon.height)
                         rect.set(cx - icon.width * s / 2f, cy - icon.height * s / 2f, cx + icon.width * s / 2f, cy + icon.height * s / 2f)
                         paint.colorFilter = PorterDuffColorFilter(NativeKit.WHITE, PorterDuff.Mode.SRC_IN)
+                        paint.color = NativeKit.WHITE
                         canvas.drawBitmap(icon, null, rect, paint)
                         paint.colorFilter = null
                     } else glyph(canvas, glyph!!, cx, cy)
