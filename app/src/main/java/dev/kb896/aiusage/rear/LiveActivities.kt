@@ -83,7 +83,16 @@ object LiveActivities {
         val sideKind: Int = SIDE_SPEAKER,
         /** Plain buttons over the slider: what a call offers besides declining and answering ("Dismiss"). */
         val topActions: List<String> = emptyList(), val topActionIds: List<Int> = emptyList(),
+        /**
+         * An INTEGRATION'S CARD (widget.LiveCard, encoded): what the app's notification was read
+         * into by one of the integrations (widget.IntegrationRegistry) — Maps' turn, say. Drawn as
+         * that card (LiveCardPainter) in place of the plain one; empty for a plain live activity.
+         */
+        val card: String = "",
     ) {
+        /** [card], read; null for none or one that cannot be read (then the plain card is drawn). */
+        val integration: dev.kb896.aiusage.widget.LiveCard? by lazy { dev.kb896.aiusage.widget.LiveCard.decode(card) }
+
         val slides: Boolean get() = slideRight >= 0
         /** One action: from the left end all the way to the right. */
         val oneWay: Boolean get() = slides && slideLeft < 0
@@ -166,6 +175,12 @@ object LiveActivities {
         at <= -SLIDE_COMMIT -> -1
         else -> 0
     }
+
+    /**
+     * Not one of the notification's buttons: the card itself was tapped, and the app is opened
+     * on the front (its content intent) — what tapping a notification does there.
+     */
+    const val OPEN = -3
 
     /** No more buttons on a card than this: what a notification itself shows. */
     const val MAX_ACTIONS = 3

@@ -98,6 +98,8 @@ class RearActivity : Activity() {
         const val EXTRA_LIVE_SEG_COLORS = "live_seg_colors"
         const val EXTRA_LIVE_TRACKER = "live_tracker"
         const val EXTRA_LIVE_COLOR = "live_color"
+        /** An integration's card, encoded (widget.LiveCard); absent for a plain live activity. */
+        const val EXTRA_LIVE_CARD = "live_card"
         const val EXTRA_LIVE_ACTIONS = "live_actions"
         const val EXTRA_LIVE_ACTION_IDS = "live_action_ids"
         /** An alarm's slider: the action at its left end and at its right, two numbers; absent for none. */
@@ -522,6 +524,7 @@ class RearActivity : Activity() {
                         slideRightTint = intent.getIntArrayExtra(EXTRA_LIVE_SLIDE_TINTS)?.getOrNull(1) ?: 0,
                         topActions = intent.getStringArrayExtra(EXTRA_LIVE_TOP_ACTIONS)?.toList().orEmpty(),
                         topActionIds = intent.getIntArrayExtra(EXTRA_LIVE_TOP_ACTION_IDS)?.toList().orEmpty(),
+                        card = intent.getStringExtra(EXTRA_LIVE_CARD).orEmpty(),
                     ),
                 )
                 }
