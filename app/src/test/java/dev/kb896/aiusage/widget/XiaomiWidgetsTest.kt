@@ -49,6 +49,6 @@ class XiaomiWidgetsTest {
         val ids = WidgetRegistry.addable(WidgetPage.CLOCK).map { it.id }
         assertTrue(ids.containsAll(listOf(GlowClockWidget.ID, StackedClockWidget.ID, BatteryWidget.ID, CalendarWidget.ID)))
         assertEquals(listOf("style", "glow", "seconds"), GlowClockWidget().options.map { it.key })
-        assertEquals(listOf("accent", "date", "image", "side"), StackedClockWidget().options.map { it.key })
+        assertEquals(listOf("accent", "follow", "date", "image", "side"), StackedClockWidget().options.map { it.key })
     }
 }

@@ -89,6 +89,10 @@ class NativeMediaPainter(private val face: Typeface) {
     var timePill = true
     /** Whether the thin progress line is drawn (PanelConfig.mediaProgressLine). */
     var progressLine = true
+    /** What is behind the page (NativeLook.mediaBackground): the cover's glow, black, or the cover blurred. */
+    var background = dev.kb896.aiusage.widget.NativeLook.MEDIA_GLOW
+    /** The cover tile's corner radius (NativeLook.corners). */
+    var tileRadius = ART_RADIUS
 
     /**
      * One frame of the page, the panel's own origin at the canvas's. [alpha] the page's
@@ -126,14 +130,28 @@ class NativeMediaPainter(private val face: Typeface) {
         paint.style = Paint.Style.FILL
         paint.color = NativeKit.BLACK
         canvas.drawRect(0f, 0f, w, h, paint)
-        // A wash up from the bottom edge, then a wide pool in it a little left of centre,
-        // then a dark band across the top so the cover tile and the pill sit on black.
-        paint.shader = LinearGradient(0f, h, 0f, h * 0.30f,
-            NativeKit.alpha(glow, (0x8C * lit).toInt()), NativeKit.alpha(glow, 0), Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, 0f, w, h, paint)
-        paint.shader = null
-        NativeKit.glow(canvas, left + (right - left) * 0.42f, h * 1.08f, h * 0.95f, glow, 0.85f * lit, paint)
-        NativeKit.glow(canvas, right - 40f, h * 0.95f, h * 0.55f, NativeKit.mix(glow, NativeKit.WHITE, 0.15f), 0.25f * lit, paint)
+        when (background) {
+            dev.kb896.aiusage.widget.NativeLook.MEDIA_BLACK -> Unit
+            dev.kb896.aiusage.widget.NativeLook.MEDIA_BLUR -> {
+                // The cover itself, blurred to colour and shape and darkened under the words.
+                val t = ease(frameMs - artAt, ART_MS)
+                artPrev?.takeIf { t < 1f }?.let { blurred(canvas, it, w, h, ((1f - t) * 255 * lit).toInt()) }
+                artNow?.let { blurred(canvas, it, w, h, (t * 255 * lit).toInt()) }
+                paint.shader = LinearGradient(0f, 0f, 0f, h, NativeKit.alpha(NativeKit.BLACK, 0xB3), NativeKit.alpha(NativeKit.BLACK, 0x66), Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, w, h, paint)
+                paint.shader = null
+            }
+            else -> {
+                // A wash up from the bottom edge, then a wide pool in it a little left of centre,
+                // then a dark band across the top so the cover tile and the pill sit on black.
+                paint.shader = LinearGradient(0f, h, 0f, h * 0.30f,
+                    NativeKit.alpha(glow, (0x8C * lit).toInt()), NativeKit.alpha(glow, 0), Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, w, h, paint)
+                paint.shader = null
+                NativeKit.glow(canvas, left + (right - left) * 0.42f, h * 1.08f, h * 0.95f, glow, 0.85f * lit, paint)
+                NativeKit.glow(canvas, right - 40f, h * 0.95f, h * 0.55f, NativeKit.mix(glow, NativeKit.WHITE, 0.15f), 0.25f * lit, paint)
+            }
+        }
 
         // ---- the cover, a tile in the corner -------------------------------------
         rect.set(left, TOP, left + ART, TOP + ART)
@@ -242,6 +260,26 @@ class NativeMediaPainter(private val face: Typeface) {
         return NativeKit.mix(glowFrom, glowTo, t)
     }
 
+    /** A cover shrunk to a few pixels: drawn back large and filtered, it is a blur, for nothing. */
+    private val blurs = HashMap<Bitmap, Bitmap>()
+
+    private fun blurred(canvas: Canvas, art: Bitmap, w: Float, h: Float, alpha: Int) {
+        if (alpha <= 0) return
+        val small = blurs.getOrPut(art) {
+            if (blurs.size > 4) blurs.clear()
+            Bitmap.createScaledBitmap(art, BLUR_PX, BLUR_PX, true)
+        }
+        paint.alpha = alpha.coerceIn(0, 255)
+        // Cover the panel: the picture's square stretched across the wider panel's middle.
+        val side = maxOf(w, h)
+        rect.set((w - side) / 2f, (h - side) / 2f, (w + side) / 2f, (h + side) / 2f)
+        canvas.drawBitmap(small, null, rect, paint)
+        paint.alpha = 255
+    }
+
+    /** The colour [art] glows, cached by [key]: what the panel's accent follows when it follows the music. */
+    fun paletteOf(key: String, art: Bitmap): Int = colourOf(key, art)
+
     private fun colourOf(key: String, art: Bitmap): Int = palettes.getOrPut(key) {
         if (palettes.size > 32) palettes.clear()
         val small = Bitmap.createScaledBitmap(art, SAMPLE, SAMPLE, true)
@@ -275,14 +313,14 @@ class NativeMediaPainter(private val face: Typeface) {
         canvas.scale(scale, scale, box.centerX(), box.centerY())
         paint.shader = shader
         paint.alpha = alpha.coerceIn(0, 255)
-        canvas.drawRoundRect(box, ART_RADIUS, ART_RADIUS, paint)
+        canvas.drawRoundRect(box, tileRadius, tileRadius, paint)
         paint.shader = null
         paint.alpha = 255
         // A hairline, so a black cover still reads as a tile on the black panel.
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.5f
         paint.color = NativeKit.alpha(NativeKit.WHITE, (0x1F * alpha / 255f).toInt())
-        canvas.drawRoundRect(box, ART_RADIUS, ART_RADIUS, paint)
+        canvas.drawRoundRect(box, tileRadius, tileRadius, paint)
         paint.style = Paint.Style.FILL
         canvas.restore()
     }
@@ -293,7 +331,7 @@ class NativeMediaPainter(private val face: Typeface) {
         paint.shader = LinearGradient(box.left, box.top, box.right, box.bottom,
             NativeKit.mix(glow, NativeKit.BLACK, 0.35f), NativeKit.mix(glow, NativeKit.BLACK, 0.75f), Shader.TileMode.CLAMP)
         paint.alpha = alpha
-        canvas.drawRoundRect(box, ART_RADIUS, ART_RADIUS, paint)
+        canvas.drawRoundRect(box, tileRadius, tileRadius, paint)
         paint.shader = null
         paint.color = NativeKit.alpha(NativeKit.WHITE, (0xCC * alpha / 255f).toInt())
         // A quaver: a head and a stem with its flag, drawn rather than set, so no font is needed.
@@ -419,5 +457,6 @@ class NativeMediaPainter(private val face: Typeface) {
         const val PLAY_TAU_MS = 90f
 
         private const val SAMPLE = 24
+        private const val BLUR_PX = 10
     }
 }

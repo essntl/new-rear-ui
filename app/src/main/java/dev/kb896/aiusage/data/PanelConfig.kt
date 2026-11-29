@@ -837,6 +837,8 @@ data class PanelConfig(
      * Last, so an older build that does not know it skips it (ignoreUnknownKeys).
      */
     val widgets: dev.kb896.aiusage.widget.WidgetsConfig? = null,
+    /** The native surfaces' shared look: accent, time pill, page backgrounds, corners. See NativeLook. */
+    val look: dev.kb896.aiusage.widget.NativeLook = dev.kb896.aiusage.widget.NativeLook(),
 ) {
     /** [widgets], or what the older switches amount to. See WidgetMigration. */
     val widgetsResolved: dev.kb896.aiusage.widget.WidgetsConfig

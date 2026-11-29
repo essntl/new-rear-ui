@@ -66,6 +66,13 @@ class NativeMediaRenderTest {
         assertTrue(p.animating)
     }
 
+    @Test fun `the other backgrounds - the cover blurred, and black, with square corners and no pill`() {
+        val blur = painter().apply { background = dev.kb896.aiusage.widget.NativeLook.MEDIA_BLUR }
+        PanelRender.render("media-native-blur") { c -> blur.draw(c, green, 10_000L, "08:16") }
+        val black = painter().apply { background = dev.kb896.aiusage.widget.NativeLook.MEDIA_BLACK; tileRadius = 13f; timePill = false }
+        PanelRender.render("media-native-black") { c -> black.draw(c, green, 10_000L, "08:16") }
+    }
+
     @Test fun `a new track crosses over from the last`() {
         val p = painter()
         p.draw(Canvas(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)), green, 10_000L, "08:16")

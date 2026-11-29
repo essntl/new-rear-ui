@@ -975,6 +975,54 @@ private fun LazyListScope.generalTabItems(activity: MainActivity) {
         }
     }
 
+    // The native surfaces' shared look (widget.NativeLook): the music player, the widgets, the cards.
+    item(key = "general_look") {
+        val look = config.look
+        fun write(edit: (dev.kb896.aiusage.widget.NativeLook) -> dev.kb896.aiusage.widget.NativeLook) =
+            activity.writeConfig { it.copy(look = edit(it.look)) }
+        MiuixSectionCard(title = "Look") {
+            val sources = listOf(
+                dev.kb896.aiusage.widget.NativeLook.ACCENT_FIXED,
+                dev.kb896.aiusage.widget.NativeLook.ACCENT_WALLPAPER,
+                dev.kb896.aiusage.widget.NativeLook.ACCENT_MUSIC,
+            )
+            MiuixPillsRow(
+                label = "Accent",
+                options = listOf("Chosen", "Wallpaper", "Music"),
+                selectedIndex = sources.indexOf(look.accentSource).coerceAtLeast(0),
+                onSelect = { i -> write { it.copy(accentSource = sources[i]) } },
+            )
+            MiuixColorRow(
+                title = if (look.accentSource == dev.kb896.aiusage.widget.NativeLook.ACCENT_FIXED) "Accent colour" else "Fallback colour",
+                color = look.accent,
+                summary = when (look.accentSource) {
+                    dev.kb896.aiusage.widget.NativeLook.ACCENT_WALLPAPER -> "Used when the wallpaper's colour can't be read"
+                    dev.kb896.aiusage.widget.NativeLook.ACCENT_MUSIC -> "Used when nothing is playing"
+                    else -> null
+                },
+            ) {
+                activity.openColorPicker(look.accent) { c -> write { it.copy(accent = c) } }
+            }
+            val corners = listOf(
+                dev.kb896.aiusage.widget.NativeLook.CORNERS_SOFT,
+                dev.kb896.aiusage.widget.NativeLook.CORNERS_ROUND,
+                dev.kb896.aiusage.widget.NativeLook.CORNERS_SQUARE,
+            )
+            MiuixPillsRow(
+                label = "Corners",
+                options = listOf("Soft", "Round", "Square"),
+                selectedIndex = corners.indexOf(look.corners).coerceAtLeast(0),
+                onSelect = { i -> write { it.copy(corners = corners[i]) } },
+            )
+            MiuixSwitchRow(
+                title = "Time pill",
+                summary = "The small clock in the corner of the music player",
+                checked = look.timePill,
+                onCheckedChange = { on -> write { it.copy(timePill = on) } },
+            )
+        }
+    }
+
     // Each integration's switch and options (widget.IntegrationRegistry), while live activities are on.
     if (config.liveActivities && dev.kb896.aiusage.widget.IntegrationRegistry.all.isNotEmpty()) {
         item(key = "general_integrations") { IntegrationsCard(activity) }
@@ -1133,6 +1181,17 @@ private fun LazyListScope.clockTabItems(activity: MainActivity) {
                 title = "Edit layout",
                 summary = if (placed == 0) "Add widgets to the back and arrange them" else "$placed widget${if (placed == 1) "" else "s"} placed",
             ) { activity.activeDialog.value = ActiveDialog.LayoutEditor }
+            val grounds = listOf(
+                dev.kb896.aiusage.widget.NativeLook.CLOCK_PANEL,
+                dev.kb896.aiusage.widget.NativeLook.CLOCK_BLACK,
+                dev.kb896.aiusage.widget.NativeLook.CLOCK_GLOW,
+            )
+            MiuixPillsRow(
+                label = "Background",
+                options = listOf("Panel", "Black", "Accent glow"),
+                selectedIndex = grounds.indexOf(config.look.clockBackground).coerceAtLeast(0),
+                onSelect = { i -> activity.writeConfig { it.copy(look = it.look.copy(clockBackground = grounds[i])) } },
+            )
         }
     }
 
@@ -1230,6 +1289,17 @@ private fun LazyListScope.mediaTabItems(activity: MainActivity) {
                     },
                 )
                 if (config.nativeMedia) {
+                    val grounds = listOf(
+                        dev.kb896.aiusage.widget.NativeLook.MEDIA_GLOW,
+                        dev.kb896.aiusage.widget.NativeLook.MEDIA_BLUR,
+                        dev.kb896.aiusage.widget.NativeLook.MEDIA_BLACK,
+                    )
+                    MiuixPillsRow(
+                        label = "Background",
+                        options = listOf("Cover glow", "Blurred cover", "Black"),
+                        selectedIndex = grounds.indexOf(config.look.mediaBackground).coerceAtLeast(0),
+                        onSelect = { i -> activity.writeConfig { it.copy(look = it.look.copy(mediaBackground = grounds[i])) } },
+                    )
                     MiuixSwitchRow(
                         title = "Progress line",
                         summary = "A thin line showing how far into the track you are",
