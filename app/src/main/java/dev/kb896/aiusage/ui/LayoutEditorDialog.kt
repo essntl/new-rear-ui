@@ -120,6 +120,12 @@ internal fun LayoutEditorDialog(activity: MainActivity, onDismiss: () -> Unit) {
                                 val inst = WidgetInstance(uid, w.id, page, frame = NormRect.centred(w.sizes.first()))
                                 save(now.copy(instances = now.instances + inst))
                                 editorRef?.select(uid)
+                                // A clock widget takes the clock page's middle: the panel's own clock
+                                // stands aside rather than the two being drawn over each other.
+                                if (w.id.startsWith("clock.") && page == WidgetPage.CLOCK && activity.uiConfigState.value.infoClockOn) {
+                                    activity.writeConfig { it.copy(infoClock = false) }
+                                    android.widget.Toast.makeText(activity, "The panel's own clock is hidden. Turn it back on under Clock face.", android.widget.Toast.LENGTH_LONG).show()
+                                }
                             }
                         },
                     )

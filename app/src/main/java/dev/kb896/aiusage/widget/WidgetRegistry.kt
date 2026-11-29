@@ -13,6 +13,10 @@ object WidgetRegistry {
         { LegacyWidgets.Clock() },
         { LegacyWidgets.Weather() },
         { LegacyWidgets.Media() },
+        { GlowClockWidget() },
+        { StackedClockWidget() },
+        { BatteryWidget() },
+        { CalendarWidget() },
     )
 
     /**

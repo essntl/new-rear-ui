@@ -100,7 +100,7 @@ class WidgetLayer(
      */
     fun draw(canvas: Canvas, page: WidgetPage, inputs: WidgetInputs, style: WidgetStyle, wallMs: Long, frameMs: Long): Boolean {
         var animating = false
-        val all = inputs.copy(battery = battery ?: inputs.battery)
+        val all = inputs.copy(battery = battery ?: inputs.battery, calendar = calendar.next ?: inputs.calendar)
         for (p in placed.values) {
             if (p.instance.page != page || !p.attached) continue
             val frame = frameOf(p, all, style, wallMs, frameMs)
@@ -147,7 +147,11 @@ class WidgetLayer(
             batteryReceiver = null
             battery = null
         }
+        if (WidgetData.CALENDAR in needs) calendar.start() else calendar.stop()
     }
+
+    /** The calendar, read while a widget that needs it is on screen. */
+    private val calendar = CalendarSource(host)
 
     companion object {
         /** Where an instance goes: its own layout, or its widget's default size, centred. */
