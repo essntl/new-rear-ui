@@ -3053,7 +3053,7 @@ class RearDialView(context: Context) : View(context) {
         val pressed = if (live.key == liveButtonsKey && frameNowMs - livePressedAt < LIVE_ACTION_LIT_MS)
             live.actionIds.indexOf(livePressed) else -1
         val icons = live.actions.indices.map { i -> live.actionIcons.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { pictureOf(it) } }
-        val hits = liveCardPainter.draw(canvas, card, 0f, hero, liveColour(live), live.actions, frameNowMs, pressed, pillTime(), icons)
+        val hits = liveCardPainter.draw(canvas, card, 0f, hero, liveColour(live), live.actions, frameNowMs, pressed, if (config.look.timePill) pillTime() else null, icons)
         if (liveCardPainter.animating || pressed >= 0) animating = true
         if (here) {
             liveButtons.clear(); liveButtonsKey = live.key
@@ -3076,7 +3076,8 @@ class RearDialView(context: Context) : View(context) {
      * a picture's card.
      */
     private fun integrationShare(): Float {
-        if (lives.isEmpty()) return 0f
+        // With the pill switched off (PanelConfig.look) the cards carry no time: the clock stays.
+        if (lives.isEmpty() || !config.look.timePill) return 0f
         val p = liveIn()
         if (p <= 0.001f) return 0f
         val at = (livePager.advance(frameNowMs) / Panel.HEIGHT).coerceIn(0f, (lives.size - 1).toFloat())

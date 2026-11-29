@@ -41,7 +41,8 @@ class GlowClockWidget : RearWidget() {
     private val cal: Calendar = Calendar.getInstance()
 
     /** The glow chosen. */
-    private fun glowOf(frame: WidgetFrame): Int = colourOf(frame.settings.choice("glow"))
+    private fun glowOf(frame: WidgetFrame): Int =
+        frame.settings.choice("glow").let { if (it == ACCENT) frame.style.accent else colourOf(it) }
 
     /**
      * FILL: the dial's light spreads across the whole page, as the reference's does — brightest
@@ -74,8 +75,7 @@ class GlowClockWidget : RearWidget() {
         val r = min(b.width(), b.height()) / 2f * 0.98f
         val cx = b.centerX()
         val cy = b.centerY()
-        val choice = frame.settings.choice("glow")
-        val glow = if (choice == ACCENT) frame.style.accent else colourOf(choice)
+        val glow = glowOf(frame)
         val awake = 1f - frame.style.dim
 
         // ---- the dial ----
