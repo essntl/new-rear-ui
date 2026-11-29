@@ -518,6 +518,41 @@ class MainActivity : ComponentActivity() {
 
     internal fun pickArtPub() = pickArt.launch("image/*")
 
+    /** A widget's picture (WidgetOptionRows): picked, stored under [key], and its path to [onStored]. */
+    internal fun pickWidgetImagePub(key: String, onStored: (String) -> Unit) {
+        widgetImageKey = key
+        widgetImageDone = onStored
+        pickWidgetImage.launch("image/*")
+    }
+
+    private var widgetImageKey = ""
+    private var widgetImageDone: ((String) -> Unit)? = null
+
+    private val pickWidgetImage = registerForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        val done = widgetImageDone
+        widgetImageDone = null
+        if (uri == null || done == null) return@registerForActivityResult
+        val path = ArtImport.storeWidget(this, uri, widgetImageKey)
+        if (path == null) toast("Could not read that image") else done(path)
+    }
+
+    /** A runtime permission a widget needs (WidgetOption.Permission). */
+    internal fun hasPermissionPub(permission: String): Boolean {
+        uiPermissionTick.intValue // read, so the rows asking this recompose once it is answered
+        return checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    internal fun askPermissionPub(permission: String) = askPermission.launch(permission)
+
+    /** Bumped when a permission is answered, so the rows that showed it ask again. */
+    internal val uiPermissionTick = androidx.compose.runtime.mutableIntStateOf(0)
+
+    private val askPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { uiPermissionTick.intValue++ }
+
     private val pickArt = registerForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri ->
