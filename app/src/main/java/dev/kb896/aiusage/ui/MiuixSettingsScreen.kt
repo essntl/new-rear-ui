@@ -1126,6 +1126,16 @@ private fun LazyListScope.clockTabItems(activity: MainActivity) {
         }
     }
 
+    item(key = "clock_widgets") {
+        MiuixSectionCard(title = "Widgets & layout") {
+            val placed = config.widgetsResolved.instances.count { dev.kb896.aiusage.widget.WidgetRegistry.spec(it.type)?.hostDrawn == false }
+            MiuixArrowRow(
+                title = "Edit layout",
+                summary = if (placed == 0) "Add widgets to the back and arrange them" else "$placed widget${if (placed == 1) "" else "s"} placed",
+            ) { activity.activeDialog.value = ActiveDialog.LayoutEditor }
+        }
+    }
+
     item(key = "clock_details") {
         MiuixSectionCard(title = "Details & shortcuts") {
             MiuixSwitchWithColorRow(
