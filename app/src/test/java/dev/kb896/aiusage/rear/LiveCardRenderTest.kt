@@ -109,5 +109,6 @@ class LiveCardRenderTest {
         assertEquals(emptyList<String>(), NativeKit.wrap("  ", 50f, 2, m))
         // A clock after a Chinese word stays with it.
         assertEquals(listOf("12 分钟 · 4.2 公里 ·", "上午10:42"), NativeKit.wrap("12 分钟 · 4.2 公里 · 上午10:42", 170f, 2, m))
+        assertEquals(listOf("12 分钟 · 4.2 公里 ·", "上午10:42"), NativeKit.wrap("12 分钟 · 4.2 公里 · 上午10:42", 180f, 2, m))
     }
 }

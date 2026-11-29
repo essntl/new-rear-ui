@@ -146,19 +146,19 @@ object NativeKit {
     }
 
     /**
-     * Where a line may break: after a space, and between two CJK characters. Not between a CJK
-     * character and a Latin one, so "上午10:42" or "1.5公里" stays whole on its line.
+     * Where a line may break: after a space, and between the characters of a run that is
+     * Chinese or Japanese throughout. A run that mixes them with digits or Latin letters
+     * ("上午10:42", "1.5公里") is one thing, a time or a distance, and stays whole on its line.
      */
     private fun units(t: String): List<String> {
         val out = ArrayList<String>()
-        val sb = StringBuilder()
-        fun flush() { if (sb.isNotEmpty()) { out += sb.toString(); sb.clear() } }
-        for ((i, c) in t.withIndex()) {
-            if (i > 0 && cjk(c) && cjk(t[i - 1])) flush()
-            sb.append(c)
-            if (c == ' ') flush()
+        for (word in Regex("""\S+\s*""").findAll(t).map { it.value }) {
+            val body = word.trimEnd()
+            if (body.length > 1 && body.all { cjk(it) }) {
+                body.dropLast(1).forEach { out += it.toString() }
+                out += body.last() + word.substring(body.length)
+            } else out += word
         }
-        flush()
         return out
     }
 
