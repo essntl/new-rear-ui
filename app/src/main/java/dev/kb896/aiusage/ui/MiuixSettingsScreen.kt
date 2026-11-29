@@ -1192,7 +1192,7 @@ private fun LazyListScope.mediaTabItems(activity: MainActivity) {
         MiuixSectionCard(title = "Playback & controls") {
             MiuixSwitchRow(
                 title = "Media controls",
-                summary = "Show album art, playback and volume rings on the media page",
+                summary = "What's playing and its controls, on a page of its own",
                 checked = config.showMedia,
                 onCheckedChange = { on ->
                     activity.writeConfig { it.copy(showMedia = on) }
@@ -1209,6 +1209,25 @@ private fun LazyListScope.mediaTabItems(activity: MainActivity) {
                         activity.discloseNotificationAccessPub()
                     }
                 }
+                // Native: HyperOS's own back-screen player. Classic: the record, its rings, lyrics,
+                // scrubbing and volume — every setting it had kept for whenever it is chosen again.
+                MiuixPillsRow(
+                    label = "Style",
+                    options = listOf("Native", "Classic"),
+                    selectedIndex = if (config.nativeMedia) 0 else 1,
+                    onSelect = { i ->
+                        activity.writeConfig { it.copy(mediaStyle = if (i == 0) PanelConfig.MEDIA_NATIVE else PanelConfig.MEDIA_CLASSIC) }
+                    },
+                )
+                if (config.nativeMedia) {
+                    MiuixSwitchRow(
+                        title = "Progress line",
+                        summary = "A thin line showing how far into the track you are",
+                        checked = config.mediaProgressLine,
+                        onCheckedChange = { on -> activity.writeConfig { it.copy(mediaProgressLine = on) } },
+                    )
+                }
+                if (!config.nativeMedia) {
                 MiuixPillsRow(
                     label = "Cover",
                     options = listOf("Square", "Vinyl"),
@@ -1237,11 +1256,12 @@ private fun LazyListScope.mediaTabItems(activity: MainActivity) {
                 MiuixArrowRow("How to use the media page") {
                     activity.activeDialog.value = ActiveDialog.MediaHelp
                 }
+                }
             }
         }
     }
 
-    if (config.showMedia) {
+    if (config.showMedia && !config.nativeMedia) {
         item(key = "media_colors") {
             MiuixSectionCard(title = "Colours") {
                 MiuixColorRow("Playback ring", config.mediaPlaybackTint) {
