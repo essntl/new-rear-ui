@@ -3002,13 +3002,40 @@ class RearDialView(context: Context) : View(context) {
         val hero = pictureOf(card.hero.ifEmpty { live.picture })
         val pressed = if (live.key == liveButtonsKey && frameNowMs - livePressedAt < LIVE_ACTION_LIT_MS)
             live.actionIds.indexOf(livePressed) else -1
-        val hits = liveCardPainter.draw(canvas, card, 0f, hero, liveColour(live), live.actions, frameNowMs, pressed)
+        val icons = live.actions.indices.map { i -> live.actionIcons.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { pictureOf(it) } }
+        val hits = liveCardPainter.draw(canvas, card, 0f, hero, liveColour(live), live.actions, frameNowMs, pressed, pillTime(), icons)
         if (liveCardPainter.animating || pressed >= 0) animating = true
         if (here) {
             liveButtons.clear(); liveButtonsKey = live.key
             liveSlideTrack.setEmpty(); liveSlideKey = ""
             hits.forEachIndexed { i, r -> live.actionIds.getOrNull(i)?.let { liveButtons.add(RectF(r) to it) } }
         }
+    }
+
+    /** The time as the native surfaces' pill says it: hours and minutes, in the panel's 12 or 24 hours. */
+    private fun pillTime(): String {
+        val now = java.util.Calendar.getInstance()
+        return if (config.twelveHour(android.text.format.DateFormat.is24HourFormat(context)))
+            "%d:%02d".format((now.get(java.util.Calendar.HOUR) + 11) % 12 + 1, now.get(java.util.Calendar.MINUTE))
+        else "%02d:%02d".format(now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE))
+    }
+
+    /**
+     * How much of what the live panel shows is an integration's card, 0 to 1: those carry their
+     * own time pill (LiveCardPainter), so the panel's clock steps aside for them as it does for
+     * a picture's card.
+     */
+    private fun integrationShare(): Float {
+        if (lives.isEmpty()) return 0f
+        val p = liveIn()
+        if (p <= 0.001f) return 0f
+        val at = (livePager.advance(frameNowMs) / Panel.HEIGHT).coerceIn(0f, (lives.size - 1).toFloat())
+        val i = at.toInt().coerceIn(0, lives.size - 1)
+        val j = (i + 1).coerceAtMost(lives.size - 1)
+        fun one(k: Int) = if (lives[k].integration != null) 1f else 0f
+        val amount = one(i) + (one(j) - one(i)) * (at - i)
+        val arrived = ((p - 0.5f) / 0.5f).coerceIn(0f, 1f)
+        return amount * arrived * arrived * (3f - 2f * arrived)
     }
 
     /**
@@ -3878,7 +3905,7 @@ class RearDialView(context: Context) : View(context) {
      */
     private fun drawLiveClock(canvas: Canvas, under: android.graphics.RenderNode?) {
         // (And on Magic Snap it goes and comes with a picture's buttons: SnapPanel.clockAway.)
-        val fade = maxOf(photoShare(), snap.clockAway(frameNowMs) * snapIn())
+        val fade = maxOf(photoShare(), integrationShare(), snap.clockAway(frameNowMs) * snapIn())
         if (fade >= 0.99f) { carryValid = false; return }
         val layer = if (fade > 0.01f) canvas.saveLayerAlpha(0f, 0f, Panel.WIDTH.toFloat(), Panel.HEIGHT.toFloat(), (255 * (1f - fade)).toInt()) else -1
         drawLiveClockOn(canvas, under)

@@ -89,6 +89,8 @@ object LiveActivities {
          * that card (LiveCardPainter) in place of the plain one; empty for a plain live activity.
          */
         val card: String = "",
+        /** Each of [actions]' own icon, written to a file the panel reads; empty where it has none. Same order. */
+        val actionIcons: List<String> = emptyList(),
     ) {
         /** [card], read; null for none or one that cannot be read (then the plain card is drawn). */
         val integration: dev.kb896.aiusage.widget.LiveCard? by lazy { dev.kb896.aiusage.widget.LiveCard.decode(card) }

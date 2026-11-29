@@ -100,6 +100,8 @@ class RearActivity : Activity() {
         const val EXTRA_LIVE_COLOR = "live_color"
         /** An integration's card, encoded (widget.LiveCard); absent for a plain live activity. */
         const val EXTRA_LIVE_CARD = "live_card"
+        /** The live activity's buttons' icons, files, in the buttons' order ("" for none). */
+        const val EXTRA_LIVE_ACTION_ICONS = "live_action_icons"
         const val EXTRA_LIVE_ACTIONS = "live_actions"
         const val EXTRA_LIVE_ACTION_IDS = "live_action_ids"
         /** An alarm's slider: the action at its left end and at its right, two numbers; absent for none. */
@@ -525,6 +527,7 @@ class RearActivity : Activity() {
                         topActions = intent.getStringArrayExtra(EXTRA_LIVE_TOP_ACTIONS)?.toList().orEmpty(),
                         topActionIds = intent.getIntArrayExtra(EXTRA_LIVE_TOP_ACTION_IDS)?.toList().orEmpty(),
                         card = intent.getStringExtra(EXTRA_LIVE_CARD).orEmpty(),
+                        actionIcons = intent.getStringArrayExtra(EXTRA_LIVE_ACTION_ICONS)?.toList().orEmpty(),
                     ),
                 )
                 }

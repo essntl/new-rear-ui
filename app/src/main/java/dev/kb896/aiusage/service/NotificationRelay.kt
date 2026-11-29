@@ -265,6 +265,11 @@ class NotificationRelay : NotificationListenerService() {
                 .putExtra(RearActivity.EXTRA_LIVE_SEG_COLORS, colors)
                 .putExtra(RearActivity.EXTRA_LIVE_TRACKER, tracker)
                 .putExtra(RearActivity.EXTRA_LIVE_CARD, card?.encode().orEmpty())
+                // The buttons' own icons, for an integration's card: a row of icon buttons, as
+                // HyperOS sets them. Only for those, so a plain card costs no files.
+                .putExtra(RearActivity.EXTRA_LIVE_ACTION_ICONS, if (card == null) emptyArray() else buttons.mapIndexed { i, b ->
+                    writeIcon(all[b].getIcon(), java.io.File(filesDir, "live-" + Integer.toHexString(sbn.key.hashCode()) + "-a$i.png"), whiten = true)
+                }.toTypedArray())
                 // A call with no colour of its own is green, as a call is everywhere — not whatever
                 // its app's icon comes to, or grey where that cannot be had.
                 .putExtra(RearActivity.EXTRA_LIVE_COLOR, if (call && n.color == 0) CALL_GREEN else n.color)

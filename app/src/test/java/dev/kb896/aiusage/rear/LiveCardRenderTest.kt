@@ -11,6 +11,7 @@ import dev.kb896.aiusage.Panel
 import dev.kb896.aiusage.data.PanelTheme
 import dev.kb896.aiusage.widget.LiveCard
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,28 +39,73 @@ class LiveCardRenderTest {
         return b
     }
 
+    /**
+     * No words in the gap between the text column and the picture: nothing there brighter
+     * than the glow. The gap is HERO_GAP wide, left of the picture's box, across the text's rows.
+     */
+    internal fun assertGapClear(bmp: Bitmap) {
+        val heroLeft = Panel.WIDTH - NativeKit.EDGE - LiveCardPainter.HERO_W
+        for (y in 140 until 360 step 2) for (x in (heroLeft - LiveCardPainter.HERO_GAP + 3).toInt() until (heroLeft - 3).toInt()) {
+            val c = bmp.getPixel(x.toInt(), y)
+            val bright = minOf((c shr 16) and 0xFF, (c shr 8) and 0xFF, c and 0xFF)
+            assertTrue("text at $x,$y", bright < 150)
+        }
+    }
+
     @Test fun `a navigation card, drawn at the panel's size`() {
         var hits: List<RectF> = emptyList()
         val bmp = PanelRender.render("live-card-navigation") { c ->
             hits = painter.draw(
                 c,
                 LiveCard(source = "maps", big = "350", unit = "m", headline = "Turn left onto Karl Johans gate", secondary = "12 min · 4.2 km · 10:42", progress = 0.62f, heroMono = true),
-                0f, arrow(), 0xFF1A73E8.toInt(), listOf("Exit"), 0L,
+                0f, arrow(), 0xFF1A73E8.toInt(), listOf("Exit"), 0L, time = "08:16",
             )
         }
         assertEquals(1, hits.size)
-        // Nothing under the cameras but the ground.
-        assertTrue(PanelRender.lit(bmp, RectF(Panel.CUTOUT_RIGHT + 30f, 60f, Panel.CUTOUT_RIGHT + 300f, 130f)) > 20)
+        // One button, in the middle of the row.
+        assertEquals((Panel.CUTOUT_RIGHT + NativeKit.CUTOUT_GAP + Panel.WIDTH - NativeKit.EDGE) / 2f, hits.single().centerX(), 0.5f)
+        assertGapClear(bmp)
+    }
+
+    @Test fun `a long norwegian street wraps and fades before the arrow, never under it`() {
+        val bmp = PanelRender.render("live-card-long-street") { c ->
+            painter.draw(
+                c,
+                LiveCard(source = "maps", big = "1,2", unit = "km", headline = "Ta til venstre inn på Kronprinsesse Märthas plass mot Rådhusplassen og Aker brygge", secondary = "1 t 5 min · 98 km · ankomst 11:47 via Europavei 18", progress = 0.3f, heroMono = true),
+                0f, arrow(), 0xFF1E8E3E.toInt(), listOf("Avslutt", "Demp"), 0L, time = "11:02",
+            )
+        }
+        assertGapClear(bmp)
     }
 
     @Test fun `a delivery card, still working it out`() {
         PanelRender.render("live-card-delivery") { c ->
             painter.draw(
                 c,
-                LiveCard(source = "food", big = "Soon", headline = "Preparing your order at a restaurant with a very long name indeed", secondary = "Estimated 18:40", busy = true),
-                0f, null, 0xFF00C2E8.toInt(), listOf("Call courier", "Details"), 250L,
+                LiveCard(source = "food", big = "Soon", headline = "Preparing your order at a restaurant with a very long name indeed, and then some more words", secondary = "Estimated 18:40", busy = true),
+                0f, null, 0xFF00C2E8.toInt(), listOf("Call courier", "Message", "Details"), 250L, time = "18:12",
             )
         }
         assertTrue(painter.animating)
+    }
+
+    @Test fun `buttons without a picture are drawn from their word, in three languages, or set as the word`() {
+        assertEquals(LiveCardPainter.Glyph.CLOSE, LiveCardPainter.Glyph.of("Exit navigation"))
+        assertEquals(LiveCardPainter.Glyph.CLOSE, LiveCardPainter.Glyph.of("Avslutt"))
+        assertEquals(LiveCardPainter.Glyph.CLOSE, LiveCardPainter.Glyph.of("退出导航"))
+        assertEquals(LiveCardPainter.Glyph.PAUSE, LiveCardPainter.Glyph.of("Mute"))
+        assertEquals(LiveCardPainter.Glyph.CALL, LiveCardPainter.Glyph.of("Call courier"))
+        assertNull(LiveCardPainter.Glyph.of("Details"))
+    }
+
+    @Test fun `text is wrapped at spaces and between chinese characters, the rest kept on the last line`() {
+        val m = { s: String -> s.length * 10f }
+        assertEquals(listOf("one two"), NativeKit.wrap("one two", 100f, 2, m))
+        assertEquals(listOf("one two", "three four five six"), NativeKit.wrap("one two three four five six", 80f, 2, m))
+        assertEquals(listOf("one", "two", "three"), NativeKit.wrap("one two three", 50f, 3, m))
+        assertEquals(listOf("向左转进", "入中山路"), NativeKit.wrap("向左转进入中山路", 40f, 2, m))
+        // A word too wide for any line keeps its line whole (it fades), it is not split.
+        assertEquals(listOf("Kronprinsessegata", "1"), NativeKit.wrap("Kronprinsessegata 1", 50f, 2, m))
+        assertEquals(emptyList<String>(), NativeKit.wrap("  ", 50f, 2, m))
     }
 }

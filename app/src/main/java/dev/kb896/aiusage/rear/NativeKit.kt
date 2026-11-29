@@ -99,6 +99,74 @@ object NativeKit {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
     }
 
+    // ---- text fitted to a column -------------------------------------------------------
+
+    /**
+     * [text] set in a column [max] wide: wrapped onto at most [maxLines] lines, each starting
+     * at [x], the first on [baseline] and each next [step] lower — and if it still does not
+     * fit, the LAST line keeps the rest of it and fades at the column's edge. THE ONE RULE for
+     * every line of words on a native surface: nothing is ever cut off hard, under a picture
+     * or through a glyph. Returns how many lines it took.
+     */
+    fun fitText(canvas: Canvas, text: String, x: Float, baseline: Float, max: Float, maxLines: Int, step: Float, paint: Paint): Int {
+        val lines = wrap(text, max, maxLines) { paint.measureText(it) }
+        for ((i, line) in lines.withIndex()) fadeText(canvas, line, x, baseline + i * step, max, paint)
+        return lines.size
+    }
+
+    /**
+     * [text] broken into lines no wider than [max] by [measure], at most [maxLines]: at spaces,
+     * and between Chinese or Japanese characters (which take no spaces). The last line keeps
+     * whatever is left, to be faded; a single word wider than a line keeps its line, whole.
+     * Pure, so the breaking is tested on the JVM.
+     */
+    fun wrap(text: String, max: Float, maxLines: Int, measure: (String) -> Float): List<String> {
+        val t = text.trim().replace(Regex("\\s+"), " ")
+        if (t.isEmpty()) return emptyList()
+        if (maxLines <= 1 || measure(t) <= max) return listOf(t)
+        val units = units(t)
+        val out = ArrayList<String>()
+        var line = StringBuilder()
+        var i = 0
+        while (i < units.size) {
+            if (out.size == maxLines - 1) {
+                out += units.subList(i, units.size).joinToString("").trim()
+                return out
+            }
+            val next = line.toString() + units[i]
+            if (line.isEmpty() || measure(next.trimEnd()) <= max) {
+                line.append(units[i]); i++
+            } else {
+                out += line.toString().trim()
+                line = StringBuilder()
+            }
+        }
+        if (line.isNotBlank()) out += line.toString().trim()
+        return out
+    }
+
+    /** Where a line may break: a word with the spaces after it, or one CJK character. */
+    private fun units(t: String): List<String> {
+        val out = ArrayList<String>()
+        val sb = StringBuilder()
+        fun flush() { if (sb.isNotEmpty()) { out += sb.toString(); sb.clear() } }
+        var i = 0
+        while (i < t.length) {
+            val c = t[i]
+            when {
+                cjk(c) -> { flush(); out += c.toString() }
+                c == ' ' -> { sb.append(c); flush() }
+                else -> sb.append(c)
+            }
+            i++
+        }
+        flush()
+        return out
+    }
+
+    private fun cjk(c: Char): Boolean =
+        c in '\u3000'..'\u9FFF' || c in '\uF900'..'\uFAFF' || c in '\uFF00'..'\uFFEF'
+
     // ---- glow -----------------------------------------------------------------------
 
     /**
