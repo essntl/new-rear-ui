@@ -70,6 +70,8 @@ sealed class ActiveDialog {
     ) : ActiveDialog()
     data object Credits : ActiveDialog()
     data object MediaHelp : ActiveDialog()
+    /** The widgets' layout editor (LayoutEditorDialog). */
+    data object LayoutEditor : ActiveDialog()
     data class PortalHelp(val showAddTile: Boolean) : ActiveDialog()
     data object ConfirmRemoveXiaomiApp : ActiveDialog()
     data class RearReport(val text: String) : ActiveDialog()
@@ -151,6 +153,7 @@ fun MiuixDialogHost(activity: MainActivity) {
             onDismiss = dismiss,
         )
         ActiveDialog.MediaHelp -> MiuixMediaGuideDialog(onDismiss = dismiss)
+        ActiveDialog.LayoutEditor -> LayoutEditorDialog(activity = activity, onDismiss = dismiss)
         is ActiveDialog.PortalHelp -> MiuixPortalHelpDialog(
             showAddTile = dialog.showAddTile,
             onAddTile = {

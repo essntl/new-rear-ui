@@ -12659,6 +12659,10 @@ class RearDialView(context: Context) : View(context) {
             frameNowMs, time, alpha, nativePressed, nativePress(frameNowMs),
         )
         if (p.animating || nativePressed >= 0 || m.playing) animating = true
+        // The widgets placed on the music page (WidgetLayer), over it.
+        if (widgetLayer.has(dev.kb896.aiusage.widget.WidgetPage.MEDIA) &&
+            widgetLayer.draw(canvas, dev.kb896.aiusage.widget.WidgetPage.MEDIA, widgetInputs(), widgetStyle(), System.currentTimeMillis(), frameNowMs)
+        ) animating = true
         volumeBar = null
         scrubBar = null
         if (paging >= 0.999f && lockSwap(frameNowMs) <= 0.001f) {
