@@ -975,6 +975,11 @@ private fun LazyListScope.generalTabItems(activity: MainActivity) {
         }
     }
 
+    // Each integration's switch and options (widget.IntegrationRegistry), while live activities are on.
+    if (config.liveActivities && dev.kb896.aiusage.widget.IntegrationRegistry.all.isNotEmpty()) {
+        item(key = "general_integrations") { IntegrationsCard(activity) }
+    }
+
     item(key = "general_behavior") {
         MiuixSectionCard(title = "Gestures & power") {
             MiuixSwitchRow(

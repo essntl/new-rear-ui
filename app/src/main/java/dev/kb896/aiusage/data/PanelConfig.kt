@@ -818,7 +818,24 @@ data class PanelConfig(
     val portalSheetSeen: Boolean = false,
     /** App Portal: the Portal tab's guide card is down for good — finished, or dismissed early. */
     val portalGuideDone: Boolean = false,
+    /**
+     * The widgets on the back and the integrations' settings (dev.kb896.aiusage.widget).
+     * NULL in every config saved before widgets existed, and kept null until something is
+     * changed there: read it through [widgetsResolved], which puts the built-ins in
+     * (WidgetMigration) and leaves their own switches above in charge, so an upgrade draws
+     * exactly what it drew before.
+     * Last, so an older build that does not know it skips it (ignoreUnknownKeys).
+     */
+    val widgets: dev.kb896.aiusage.widget.WidgetsConfig? = null,
 ) {
+    /** [widgets], or what the older switches amount to. See WidgetMigration. */
+    val widgetsResolved: dev.kb896.aiusage.widget.WidgetsConfig
+        get() = dev.kb896.aiusage.widget.WidgetMigration.resolve(widgets)
+
+    /** This config with its widgets edited, starting from [widgetsResolved] — so the first edit migrates. */
+    fun withWidgets(edit: (dev.kb896.aiusage.widget.WidgetsConfig) -> dev.kb896.aiusage.widget.WidgetsConfig): PanelConfig =
+        copy(widgets = edit(widgetsResolved))
+
     /** Always-on says a notification its own way (icons, the margins' glow, or both): the back is not woken for a banner. */
     val aodNoticesQuiet: Boolean get() = alwaysOn && (aodNotices || aodNoticeGlow)
 

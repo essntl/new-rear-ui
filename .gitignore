@@ -31,7 +31,12 @@ credentials.json
 #                 recorder, the stills renderer.
 #
 # What the README displays lives in assets/ and is committed.
-docs/
+#
+# docs/* rather than docs/, so the one guide written FOR the repository can be let back in:
+# a directory ignored outright cannot have anything inside it un-ignored. The working
+# material above is still all of docs/ besides it.
+docs/*
+!docs/WIDGETS.md
 tools/
 
 # ide

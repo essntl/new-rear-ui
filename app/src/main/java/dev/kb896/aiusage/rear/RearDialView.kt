@@ -71,8 +71,48 @@ class RearDialView(context: Context) : View(context) {
             if (!value.showMedia && media != null) {
                 showMedia(active = false, title = "", artist = "", playing = false)
             }
+            // The widgets on the back (WidgetLayer): rebuilt only when what is placed changed.
+            val widgets = value.widgetsResolved
+            if (widgets != widgetsApplied) { widgetsApplied = widgets; widgetLayer.update(widgets) }
             invalidate()
         }
+
+    /**
+     * THE WIDGETS (dev.kb896.aiusage.widget), alive — see WidgetLayer. The panel tells it which
+     * page is in view each frame and has it draw the clock page's; the built-in clock, weather
+     * and music stay this view's own (LegacyWidgets).
+     */
+    private val widgetLayer = WidgetLayer(object : dev.kb896.aiusage.widget.WidgetHost {
+        override val context: android.content.Context get() = this@RearDialView.context
+        override fun redraw() = postInvalidate()
+    })
+    private var widgetsApplied: dev.kb896.aiusage.widget.WidgetsConfig? = null
+
+    /** The look the widgets share: Outfit unless a face was chosen, and always-on's dimming. */
+    private fun widgetStyle(): dev.kb896.aiusage.widget.WidgetStyle {
+        val face = if (config.font != null) PanelType.face(resources, config.theme, config.font) else null
+        val outfit = PanelType.of(resources, dev.kb896.aiusage.data.PanelTheme.GLASS)
+        return dev.kb896.aiusage.widget.WidgetStyle(
+            face = face?.base ?: outfit,
+            weighted = { w -> face?.typeface(w) ?: outfit },
+            typeScale = face?.scale ?: 1f,
+            dim = aodFade(frameNowMs),
+        )
+    }
+
+    /** What the panel knows that a widget may read (the battery the layer reads itself). */
+    private fun widgetInputs(): dev.kb896.aiusage.widget.WidgetInputs {
+        val m = media
+        return dev.kb896.aiusage.widget.WidgetInputs(
+            media = m?.let {
+                dev.kb896.aiusage.widget.WidgetInputs.MediaNow(
+                    it.title, it.artist, it.playing, it.artPath,
+                    MediaLayout.progress(it.elapsed(SystemClock.elapsedRealtime()), it.durationMs),
+                )
+            },
+            is24Hour = !config.twelveHour(android.text.format.DateFormat.is24HourFormat(context)),
+        )
+    }
 
     /** The last weather reading, or null. Set with the payload; the line draws it if fresh. */
     var weather: dev.kb896.aiusage.data.WeatherReading? = null
@@ -2435,6 +2475,11 @@ class RearDialView(context: Context) : View(context) {
         if (side.settling || livePager.animating()) return false
         val hit = liveButtons.firstOrNull { it.first.contains(x, y) }
         if (hit == null) {
+            // An integration's card, tapped anywhere but a button: its app, on the front.
+            lives.getOrNull(livePager.page)?.takeIf { it.integration?.opens == true && photoHere() == null }?.let {
+                onLiveAction?.invoke(it.key, LiveActivities.OPEN)
+                return true
+            }
             // On a picture and not on a button: its buttons go, or come back.
             if (photoHere() == null) return false
             photoChrome(photoChromeTo < 0.5f, now)
@@ -2518,6 +2563,8 @@ class RearDialView(context: Context) : View(context) {
         if (snap.open) { snap.close(SystemClock.uptimeMillis()); return true }
         if (!liveOn()) return false
         side.show(!side.heading, SystemClock.uptimeMillis())
+        // Put away from the edge: as from a swipe, its integration cards stay away (integrationToFront).
+        if (!side.heading) lives.filter { it.integration != null }.forEach { liveDismissed.add(it.key) }
         invalidate()
         return true
     }
@@ -2557,6 +2604,7 @@ class RearDialView(context: Context) : View(context) {
             urgentPageKey = lives.getOrNull(livePager.page)?.key.orEmpty()
         }
         lives = LiveActivities.with(lives, live)
+        live.integration?.let { integrationToFront(live, it) }
         if (came && urgentKey == live.key) {
             onUrgent?.invoke(live.wasDark)
             toUrgent()
@@ -2610,6 +2658,7 @@ class RearDialView(context: Context) : View(context) {
     /** Its notification has gone: so has its card. */
     fun removeLive(key: String) {
         if (snap.has(key)) { snap.remove(key); return }
+        liveDismissed.remove(key)
         val i = lives.indexOfFirst { it.key == key }
         if (i < 0 || key in liveLeaving) return
         val now = SystemClock.uptimeMillis()
@@ -2736,7 +2785,11 @@ class RearDialView(context: Context) : View(context) {
             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                 if (!liveGesture) return false
                 if (liveAxis == 3) { liveSlideRelease(now); liveGesture = false; invalidate(); return true }
-                if (liveAxis == 1) side.release(event.x, now)
+                if (liveAxis == 1) {
+                    side.release(event.x, now)
+                    // Put away by hand: the integration cards on it stay away (integrationToFront).
+                    if (!side.heading) lives.filter { it.integration != null }.forEach { liveDismissed.add(it.key) }
+                }
                 livePager.onUp(now)
                 if (liveAxis == 0 && event.actionMasked == android.view.MotionEvent.ACTION_UP) liveTap(event.x, event.y, now)
                 liveGesture = false
@@ -2936,6 +2989,83 @@ class RearDialView(context: Context) : View(context) {
         canvas.restore()
     }
 
+    /** Draws integrations' cards; Outfit, whatever the theme, as the reference cards are set. */
+    private val liveCardPainter by lazy { LiveCardPainter(PanelType.of(resources, dev.kb896.aiusage.data.PanelTheme.GLASS)) }
+
+    /**
+     * AN INTEGRATION'S CARD (widget.LiveCard): Maps' turn, a delivery — laid out by
+     * LiveCardPainter after the reference's car card, its buttons the notification's own. The
+     * card is the integration's reading of the notification; the picture, where the card names
+     * none, is the notification's large icon, as on the plain card.
+     */
+    private fun drawIntegrationCard(canvas: Canvas, live: LiveActivities.Live, card: dev.kb896.aiusage.widget.LiveCard, here: Boolean) {
+        val hero = pictureOf(card.hero.ifEmpty { live.picture })
+        val pressed = if (live.key == liveButtonsKey && frameNowMs - livePressedAt < LIVE_ACTION_LIT_MS)
+            live.actionIds.indexOf(livePressed) else -1
+        val icons = live.actions.indices.map { i -> live.actionIcons.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { pictureOf(it) } }
+        val hits = liveCardPainter.draw(canvas, card, 0f, hero, liveColour(live), live.actions, frameNowMs, pressed, pillTime(), icons)
+        if (liveCardPainter.animating || pressed >= 0) animating = true
+        if (here) {
+            liveButtons.clear(); liveButtonsKey = live.key
+            liveSlideTrack.setEmpty(); liveSlideKey = ""
+            hits.forEachIndexed { i, r -> live.actionIds.getOrNull(i)?.let { liveButtons.add(RectF(r) to it) } }
+        }
+    }
+
+    /** The time as the native surfaces' pill says it: hours and minutes, in the panel's 12 or 24 hours. */
+    private fun pillTime(): String {
+        val now = java.util.Calendar.getInstance()
+        return if (config.twelveHour(android.text.format.DateFormat.is24HourFormat(context)))
+            "%d:%02d".format((now.get(java.util.Calendar.HOUR) + 11) % 12 + 1, now.get(java.util.Calendar.MINUTE))
+        else "%02d:%02d".format(now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE))
+    }
+
+    /**
+     * How much of what the live panel shows is an integration's card, 0 to 1: those carry their
+     * own time pill (LiveCardPainter), so the panel's clock steps aside for them as it does for
+     * a picture's card.
+     */
+    private fun integrationShare(): Float {
+        if (lives.isEmpty()) return 0f
+        val p = liveIn()
+        if (p <= 0.001f) return 0f
+        val at = (livePager.advance(frameNowMs) / Panel.HEIGHT).coerceIn(0f, (lives.size - 1).toFloat())
+        val i = at.toInt().coerceIn(0, lives.size - 1)
+        val j = (i + 1).coerceAtMost(lives.size - 1)
+        fun one(k: Int) = if (lives[k].integration != null) 1f else 0f
+        val amount = one(i) + (one(j) - one(i)) * (at - i)
+        val arrived = ((p - 0.5f) / 0.5f).coerceIn(0f, 1f)
+        return amount * arrived * arrived * (3f - 2f * arrived)
+    }
+
+    /**
+     * The integration cards the user put away while they were up (swiped the live panel out):
+     * they do not come to the front again by themselves until their notification has gone and
+     * come back — a new trip, not the same one updating. By key.
+     */
+    private val liveDismissed = HashSet<String>()
+
+    /**
+     * An integration's card arrived or changed: to the front, if LiveArbiter says it may — over
+     * the clock page, and over the music page where the card's priority (or the user, for that
+     * integration) says so. Never over a ringing call, a shared picture or the control centre,
+     * never while a finger is on the panel, never waking it, and never back after being put away.
+     */
+    private fun integrationToFront(live: LiveActivities.Live, card: dev.kb896.aiusage.widget.LiveCard) {
+        if (!liveOn() || side.heading) return
+        val showing = when {
+            pager.page == PAGE_NOTICES && !pager.animating() -> dev.kb896.aiusage.widget.LiveArbiter.Showing.CLOCK
+            pager.page == mediaPage && pager.pages > (if (readoutGone) 1 else 2) -> dev.kb896.aiusage.widget.LiveArbiter.Showing.MEDIA
+            else -> dev.kb896.aiusage.widget.LiveArbiter.Showing.OTHER
+        }
+        val busy = urgentKey.isNotEmpty() || snap.open || controlCenterProgress() > 0.01f || liveGesture
+        if (!dev.kb896.aiusage.widget.LiveArbiter.takesFront(card.priority, showing, live.key in liveDismissed, busy)) return
+        val now = SystemClock.uptimeMillis()
+        livePager.pages = lives.size
+        lives.indexOfFirst { it.key == live.key }.takeIf { it >= 0 }?.let { livePager.goTo(it, now) }
+        side.show(true, now)
+    }
+
     /**
      * One live activity's card, a page of the panel, at the canvas's origin.
      *
@@ -2948,6 +3078,7 @@ class RearDialView(context: Context) : View(context) {
      */
     private fun drawLiveCard(canvas: Canvas, live: LiveActivities.Live, top: Float, here: Boolean = false) {
         if (live.photo.isNotEmpty()) { drawPhotoCard(canvas, live, here); return }
+        live.integration?.let { drawIntegrationCard(canvas, live, it, here); return }
         if (live.pinned) { drawPinnedCard(canvas, live, top, here); return }
         val w = Panel.WIDTH.toFloat(); val h = Panel.HEIGHT.toFloat()
         val accent = liveColour(live)
@@ -3774,7 +3905,7 @@ class RearDialView(context: Context) : View(context) {
      */
     private fun drawLiveClock(canvas: Canvas, under: android.graphics.RenderNode?) {
         // (And on Magic Snap it goes and comes with a picture's buttons: SnapPanel.clockAway.)
-        val fade = maxOf(photoShare(), snap.clockAway(frameNowMs) * snapIn())
+        val fade = maxOf(photoShare(), integrationShare(), snap.clockAway(frameNowMs) * snapIn())
         if (fade >= 0.99f) { carryValid = false; return }
         val layer = if (fade > 0.01f) canvas.saveLayerAlpha(0f, 0f, Panel.WIDTH.toFloat(), Panel.HEIGHT.toFloat(), (255 * (1f - fade)).toInt()) else -1
         drawLiveClockOn(canvas, under)
@@ -4107,6 +4238,7 @@ class RearDialView(context: Context) : View(context) {
     private fun gravityPanelY(): Float = gravityY
 
     override fun onDetachedFromWindow() {
+        widgetLayer.release()
         video.sleep()
         liveProbe.close()
         context.getSystemService(android.hardware.SensorManager::class.java)?.unregisterListener(tiltListener)
@@ -5777,6 +5909,17 @@ class RearDialView(context: Context) : View(context) {
         // the readout is actually displaced by — not the pager's raw position, which now
         // counts from a page above.
         pagedNow = paged - readoutAt
+        // The widgets that are in view are the ones running (WidgetLayer): the clock page's while
+        // any of it shows, the music page's likewise — and none in always-on, under the lock's
+        // veil or behind the live panel, where nobody can see them.
+        widgetLayer.show(
+            when {
+                aod || ambient || onlyAccount != null || liveIn() > 0.99f -> null
+                noticing > 0.001f -> dev.kb896.aiusage.widget.WidgetPage.CLOCK
+                paging > 0.001f -> dev.kb896.aiusage.widget.WidgetPage.MEDIA
+                else -> null
+            },
+        )
         // Re-earned every frame. The row records it as it draws, and if the row is not
         // there to record it the page falls back to its own arrangement.
         transportHomeKnown = false
@@ -11588,6 +11731,10 @@ class RearDialView(context: Context) : View(context) {
         drawClockLines(canvas, cx, now, maxOf(analog, vertical), batteryKeep, dateAll, weatherAll, aodNow)
         extras = extrasBody
         extras.textSize = typed(18f)
+        // The widgets placed on this page (WidgetLayer), over the clock.
+        if (widgetLayer.has(dev.kb896.aiusage.widget.WidgetPage.CLOCK) &&
+            widgetLayer.draw(canvas, dev.kb896.aiusage.widget.WidgetPage.CLOCK, widgetInputs(), widgetStyle(), System.currentTimeMillis(), frameNowMs)
+        ) animating = true
     }
 
     /** The line's two strings, held against the reading that spelled them. See below. */

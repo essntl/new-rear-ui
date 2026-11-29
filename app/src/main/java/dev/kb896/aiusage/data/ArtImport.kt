@@ -67,6 +67,26 @@ object ArtImport {
         }
     }
 
+    /**
+     * A widget's picture (widget.WidgetOption.Image), stored under a name of its own: a new
+     * file each time, so the back — which keeps pictures by path — takes the new one at once.
+     * The ones before it under the same [name] are deleted. Its path, or null.
+     */
+    fun storeWidget(context: Context, uri: Uri, name: String): String? {
+        val bitmap = decodeScaled(context, uri, BACKGROUND_EDGE) ?: return null
+        val prefix = "widget-$name-"
+        val file = File(context.filesDir, prefix + System.currentTimeMillis() + ".png")
+        return try {
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            context.filesDir.listFiles()?.filter { it.name.startsWith(prefix) && it != file }?.forEach { it.delete() }
+            file.absolutePath
+        } catch (_: Exception) {
+            null
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     fun clear(context: Context, slot: Slot = Slot.ART) {
         File(context.filesDir, slot.file).delete()
     }
