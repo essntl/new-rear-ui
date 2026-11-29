@@ -41,7 +41,8 @@ class GlowClockWidget : RearWidget() {
     private val cal: Calendar = Calendar.getInstance()
 
     /** The glow chosen. */
-    private fun glowOf(frame: WidgetFrame): Int = colourOf(frame.settings.choice("glow"))
+    private fun glowOf(frame: WidgetFrame): Int =
+        frame.settings.choice("glow").let { if (it == ACCENT) frame.style.accent else colourOf(it) }
 
     /**
      * FILL: the dial's light spreads across the whole page, as the reference's does — brightest
@@ -74,7 +75,7 @@ class GlowClockWidget : RearWidget() {
         val r = min(b.width(), b.height()) / 2f * 0.98f
         val cx = b.centerX()
         val cy = b.centerY()
-        val glow = colourOf(frame.settings.choice("glow"))
+        val glow = glowOf(frame)
         val awake = 1f - frame.style.dim
 
         // ---- the dial ----
@@ -149,7 +150,11 @@ class GlowClockWidget : RearWidget() {
         val GLOWS = listOf(
             "green" to "Green", "teal" to "Teal", "blue" to "Blue",
             "violet" to "Violet", "amber" to "Amber", "rose" to "Rose",
+            ACCENT to "Accent",
         )
+
+        /** The panel's accent (PanelConfig.look), whatever it is now. */
+        const val ACCENT = "accent"
 
         private val COLOURS = mapOf(
             "green" to 0xFF2FD67B.toInt(), "teal" to 0xFF22C7C0.toInt(), "blue" to 0xFF3D7BFF.toInt(),

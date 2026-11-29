@@ -95,9 +95,59 @@ class RearDialView(context: Context) : View(context) {
         return dev.kb896.aiusage.widget.WidgetStyle(
             face = face?.base ?: outfit,
             weighted = { w -> face?.typeface(w) ?: outfit },
+            accent = accentNow(),
+            radius = config.look.radius,
             typeScale = face?.scale ?: 1f,
             dim = aodFade(frameNowMs),
         )
+    }
+
+    /**
+     * THE ACCENT IN FORCE (PanelConfig.look): the chosen one, the wallpaper's, or the playing
+     * cover's. NativeLook.accent decides, falling back to the chosen one when the other is not
+     * there to be had.
+     */
+    private fun accentNow(): Int {
+        val look = config.look
+        val wallpaper = if (look.accentSource == dev.kb896.aiusage.widget.NativeLook.ACCENT_WALLPAPER) wallpaperAccent() else null
+        val music = if (look.accentSource == dev.kb896.aiusage.widget.NativeLook.ACCENT_MUSIC) media?.let { m ->
+            coverArt(m.artPath)?.let { nativeMediaPainter.paletteOf(coverKey.orEmpty(), it) }
+        } else null
+        return dev.kb896.aiusage.widget.NativeLook.accent(look, wallpaper, music)
+    }
+
+    /** The wallpaper's main colour, lifted to glow as a cover's is (ArtPalette); asked again at most once a minute. */
+    private fun wallpaperAccent(): Int? {
+        val now = SystemClock.uptimeMillis()
+        if (wallpaperAsked == 0L || now - wallpaperAsked > WALLPAPER_EVERY_MS) {
+            wallpaperAsked = now
+            wallpaperColour = runCatching {
+                android.app.WallpaperManager.getInstance(context)
+                    .getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb()
+            }.getOrNull()?.let { c -> ArtPalette.glow(IntArray(16) { c }) }
+        }
+        return wallpaperColour
+    }
+
+    private var wallpaperAsked = 0L
+    private var wallpaperColour: Int? = null
+
+    /**
+     * What is behind the clock page (NativeLook.clockBackground), where it is not the panel's own
+     * background: black, or black with the accent's glow rising from the bottom, a ground for
+     * widgets in the look of the references. Drawn first, under everything on the page.
+     */
+    private fun drawClockGround(canvas: Canvas) {
+        val kind = config.look.clockBackground
+        if (kind == dev.kb896.aiusage.widget.NativeLook.CLOCK_PANEL) return
+        livePaint.shader = null
+        livePaint.style = Paint.Style.FILL
+        livePaint.color = 0xFF000000.toInt()
+        canvas.drawRect(0f, 0f, Panel.WIDTH.toFloat(), Panel.HEIGHT.toFloat(), livePaint)
+        if (kind == dev.kb896.aiusage.widget.NativeLook.CLOCK_GLOW) {
+            val awake = 1f - aodFade(frameNowMs)
+            NativeKit.glow(canvas, (Panel.CUTOUT_RIGHT + Panel.WIDTH) / 2f, Panel.HEIGHT * 1.1f, Panel.HEIGHT * 1.0f, accentNow(), 0.6f * awake, livePaint)
+        }
     }
 
     /** What the panel knows that a widget may read (the battery the layer reads itself). */
@@ -3003,7 +3053,7 @@ class RearDialView(context: Context) : View(context) {
         val pressed = if (live.key == liveButtonsKey && frameNowMs - livePressedAt < LIVE_ACTION_LIT_MS)
             live.actionIds.indexOf(livePressed) else -1
         val icons = live.actions.indices.map { i -> live.actionIcons.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { pictureOf(it) } }
-        val hits = liveCardPainter.draw(canvas, card, 0f, hero, liveColour(live), live.actions, frameNowMs, pressed, pillTime(), icons)
+        val hits = liveCardPainter.draw(canvas, card, 0f, hero, liveColour(live), live.actions, frameNowMs, pressed, if (config.look.timePill) pillTime() else null, icons)
         if (liveCardPainter.animating || pressed >= 0) animating = true
         if (here) {
             liveButtons.clear(); liveButtonsKey = live.key
@@ -3026,7 +3076,8 @@ class RearDialView(context: Context) : View(context) {
      * a picture's card.
      */
     private fun integrationShare(): Float {
-        if (lives.isEmpty()) return 0f
+        // With the pill switched off (PanelConfig.look) the cards carry no time: the clock stays.
+        if (lives.isEmpty() || !config.look.timePill) return 0f
         val p = liveIn()
         if (p <= 0.001f) return 0f
         val at = (livePager.advance(frameNowMs) / Panel.HEIGHT).coerceIn(0f, (lives.size - 1).toFloat())
@@ -11394,6 +11445,7 @@ class RearDialView(context: Context) : View(context) {
      * as it will look and the scroll simply moves it — see the translate at the call site.
      */
     private fun drawNoticePage(canvas: Canvas) {
+        drawClockGround(canvas)
         // A CLOCK WITH SECONDS ON IT HAS TO KEEP ASKING. Every other moving thing here
         // sets this when it has somewhere to move to; a clock's next frame is a fact
         // about the time rather than about an animation, so it asks unconditionally
@@ -12649,6 +12701,9 @@ class RearDialView(context: Context) : View(context) {
         val art = coverArt(m.artPath)
         val p = nativeMediaPainter
         p.progressLine = config.mediaProgressLine
+        p.timePill = config.look.timePill
+        p.background = config.look.mediaBackground
+        p.tileRadius = config.look.radius * NATIVE_TILE_K
         val hits = p.draw(
             canvas,
             NativeMediaPainter.Track(
@@ -16460,6 +16515,9 @@ class RearDialView(context: Context) : View(context) {
         /** The native player's press: down in this long, up again in this long. */
         private const val NATIVE_PRESS_IN_MS = 70f
         private const val NATIVE_PRESS_OUT_MS = 240f
+        /** The cover tile against the look's corner radius: a little tighter, being smaller than a card. */
+        private const val NATIVE_TILE_K = 0.93f
+        private const val WALLPAPER_EVERY_MS = 60_000L
         const val PAGE_NOTICES = 0
         const val PAGE_MEDIA = 2
 

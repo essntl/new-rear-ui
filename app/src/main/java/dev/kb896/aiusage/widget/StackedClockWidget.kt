@@ -25,6 +25,7 @@ class StackedClockWidget : RearWidget() {
     override val sizes = listOf(WidgetSize(0.92f, 0.86f), WidgetSize(0.34f, 0.86f))
     override val options = listOf(
         WidgetOption.Colour("accent", "Minutes colour", default = ACCENT),
+        WidgetOption.Toggle("follow", "Use the panel's accent", default = false, summary = "The minutes in the accent chosen under Look"),
         WidgetOption.Toggle("date", "Date", default = true),
         WidgetOption.Image("image", "Picture", summary = "A picture beside the time, like a wallpaper subject"),
         WidgetOption.Choice(
@@ -92,7 +93,7 @@ class StackedClockWidget : RearWidget() {
 
         text.color = NativeKit.alpha(NativeKit.WHITE, 0xF2)
         canvas.drawText(hh, cx, top + cap, text)
-        text.color = s.colour("accent")
+        text.color = if (s.bool("follow")) frame.style.accent else s.colour("accent")
         canvas.drawText(mm, cx, top + cap * 2f + gap, text)
         if (date != null) {
             NativeKit.weigh(text, frame.style.face, 500)
