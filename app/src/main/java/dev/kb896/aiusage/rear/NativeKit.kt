@@ -95,6 +95,45 @@ object NativeKit {
         return max
     }
 
+    /** The marquee's pace and rhythm: still for a moment, then gliding, never racing. */
+    const val MARQUEE_SPEED = 0.040f // units a millisecond
+    const val MARQUEE_HOLD_MS = 1800L
+    const val MARQUEE_GAP = 72f
+
+    /**
+     * [text] that does not fit in [max] GLIDES: it holds at its start for a moment, then runs
+     * left and round again, a second copy [MARQUEE_GAP] behind the first so the line is never
+     * empty, both edges soft. [sinceMs] is how long this text has been showing; a line that
+     * fits is simply drawn. Returns whether it is moving (so the caller keeps drawing).
+     */
+    fun marquee(canvas: Canvas, text: String, x: Float, baseline: Float, max: Float, paint: Paint, sinceMs: Long): Boolean {
+        val w = paint.measureText(text)
+        if (w <= max) {
+            paint.textAlign = Paint.Align.LEFT
+            canvas.drawText(text, x, baseline, paint)
+            return false
+        }
+        val lap = w + MARQUEE_GAP
+        val lapMs = (lap / MARQUEE_SPEED).toLong()
+        val t = (sinceMs - MARQUEE_HOLD_MS).coerceAtLeast(0L) % (lapMs + MARQUEE_HOLD_MS)
+        val offset = if (t >= lapMs) 0f else t * MARQUEE_SPEED
+        val top = baseline - paint.textSize * 1.2f
+        val bottom = baseline + paint.textSize * 0.4f
+        val layer = canvas.saveLayer(x, top, x + max, bottom, null)
+        canvas.clipRect(x, top, x + max, bottom)
+        paint.textAlign = Paint.Align.LEFT
+        canvas.drawText(text, x - offset, baseline, paint)
+        if (offset > 0f) canvas.drawText(text, x - offset + lap, baseline, paint)
+        fadePaint.shader = LinearGradient(x + max - FADE_W, 0f, x + max, 0f, 0, BLACK, Shader.TileMode.CLAMP)
+        canvas.drawRect(x + max - FADE_W, top, x + max, bottom, fadePaint)
+        if (offset > 0f) {
+            fadePaint.shader = LinearGradient(x, 0f, x + FADE_W * 0.6f, 0f, BLACK, 0, Shader.TileMode.CLAMP)
+            canvas.drawRect(x, top, x + FADE_W * 0.6f, bottom, fadePaint)
+        }
+        canvas.restoreToCount(layer)
+        return true
+    }
+
     private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
     }
