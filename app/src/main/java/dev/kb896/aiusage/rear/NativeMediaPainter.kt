@@ -61,8 +61,8 @@ class NativeMediaPainter(private val face: Typeface) {
 
     // ---- what is eased ------------------------------------------------------------
 
-    private var glowFrom = ArtPalette.NEUTRAL
-    private var glowTo = ArtPalette.NEUTRAL
+    private var glowFrom = NO_ART_GLOW
+    private var glowTo = NO_ART_GLOW
     private var glowAt = 0L
 
     private var artNow: Bitmap? = null
@@ -119,7 +119,9 @@ class NativeMediaPainter(private val face: Typeface) {
         // does when a lamp is changed, rather than passing through the muddy mix of the two.
         val turning = ease(frameMs - glowAt, GLOW_MS)
         val dip = 1f - 0.4f * kotlin.math.sin(Math.PI * turning).toFloat() * (if (glowFrom != glowTo) 1f else 0f)
-        val lit = (0.55f + 0.45f * playT) * dip
+        // No cover, no colour to borrow: a quiet slate light, lower than a cover's, rather than a
+        // grey wash that reads as muddy on the black.
+        val lit = (0.55f + 0.45f * playT) * dip * (if (artNow == null) NO_ART_LIGHT else 1f)
         paint.shader = null
         paint.style = Paint.Style.FILL
         paint.color = NativeKit.BLACK
@@ -170,12 +172,16 @@ class NativeMediaPainter(private val face: Typeface) {
         }
 
         // ---- the transport ------------------------------------------------------
-        val centres = floatArrayOf(left + GLYPH / 2f, (left + right) / 2f, right - GLYPH / 2f)
+        // A compact group in the middle of the text column, evenly spaced, as HyperOS sets its
+        // three, not flung to the panel's edges.
+        val mid = (left + right) / 2f
+        val centres = floatArrayOf(mid - TRANSPORT_STEP, mid, mid + TRANSPORT_STEP)
         for (i in 0..2) {
             val down = if (i == pressed) press.coerceIn(0f, 1f) else 0f
             if (down > 0f) {
-                paint.color = NativeKit.alpha(NativeKit.WHITE, (0x26 * down).toInt())
-                canvas.drawCircle(centres[i], TRANSPORT_CY, PRESS_R * (0.8f + 0.2f * down), paint)
+                // Felt more than seen: a faint disc, just larger than the glyph.
+                paint.color = NativeKit.alpha(NativeKit.WHITE, (PRESS_ALPHA * down).toInt())
+                canvas.drawCircle(centres[i], TRANSPORT_CY, PRESS_DISC * (0.85f + 0.15f * down), paint)
             }
             val s = 1f - 0.1f * down
             canvas.save()
@@ -189,7 +195,7 @@ class NativeMediaPainter(private val face: Typeface) {
         }
         if (layer != -1) canvas.restoreToCount(layer)
         if (playT != playTarget) animating = true
-        return Hits(centres, RectF(left - PRESS_R, TRANSPORT_CY - PRESS_R, right + PRESS_R, TRANSPORT_CY + PRESS_R))
+        return Hits(centres, RectF(centres[0] - PRESS_R, TRANSPORT_CY - PRESS_R, centres[2] + PRESS_R, TRANSPORT_CY + PRESS_R))
     }
 
     // ---- the targets, eased --------------------------------------------------------
@@ -208,7 +214,7 @@ class NativeMediaPainter(private val face: Typeface) {
             artPrev = if (first) null else artNow
             artNow = track.art
             artAt = if (first) frameMs - ART_MS else frameMs
-            val target = track.art?.let { colourOf(track.artKey, it) } ?: ArtPalette.NEUTRAL
+            val target = track.art?.let { colourOf(track.artKey, it) } ?: NO_ART_GLOW
             glowFrom = if (first) target else glowNow(frameMs)
             glowTo = target
             glowAt = frameMs
@@ -399,6 +405,13 @@ class NativeMediaPainter(private val face: Typeface) {
         const val TRANSPORT_CY = 470f
         const val GLYPH = 40f
         const val PRESS_R = 46f
+        /** Between the three glyphs' centres. */
+        const val TRANSPORT_STEP = 128f
+        const val PRESS_DISC = 35f
+        const val PRESS_ALPHA = 0x10
+        /** The light with no cover: a dark slate, and lower. */
+        const val NO_ART_GLOW = 0xFF3C4658.toInt()
+        const val NO_ART_LIGHT = 0.7f
 
         const val ART_MS = 420L
         const val NAME_MS = 360L
