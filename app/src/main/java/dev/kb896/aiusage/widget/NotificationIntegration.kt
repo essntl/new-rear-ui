@@ -46,6 +46,14 @@ data class NotificationSnapshot(
      * Empty when it has none, or none could be read.
      */
     val remoteTexts: List<String> = emptyList(),
+    /**
+     * The same words by the view they sit in, named as the app's own layout names them
+     * ("nav_title"): the most reliable way to read an app that draws its notification, when
+     * its ids are known. Empty when the layout was not read.
+     */
+    val remoteById: Map<String, String> = emptyMap(),
+    /** The first picture in that layout (a turn's arrow), written to a file; empty for none. */
+    val remoteIconPath: String = "",
     /** System.currentTimeMillis() when it was read: what "arrives in 4 min" is counted from. */
     val readAtMs: Long = 0L,
 ) {
@@ -151,6 +159,11 @@ abstract class NotificationIntegration<S : Any> {
     open val description: String = ""
     abstract val match: NotificationMatch
     open val priority: LivePriority = LivePriority.OVER_CLOCK
+    /**
+     * Whether to read the notification's own layout every time (IntegrationSnapshots), not only
+     * when the extras say too little: for an app known to keep its facts — or its picture — there.
+     */
+    open val readsLayout: Boolean = false
     /** Settings beyond on/off and over-music, rendered like a widget's. */
     open val options: List<WidgetOption> = emptyList()
 
@@ -174,7 +187,13 @@ abstract class NotificationIntegration<S : Any> {
  */
 object IntegrationRegistry {
 
-    val all: List<NotificationIntegration<*>> by lazy { checked(listOf()) }
+    val all: List<NotificationIntegration<*>> by lazy {
+        checked(
+            listOf(
+                GoogleMapsNavigation(),
+            ),
+        )
+    }
 
     fun byId(id: String): NotificationIntegration<*>? = all.firstOrNull { it.id == id }
 
@@ -197,6 +216,10 @@ object IntegrationRegistry {
     /** Whether any integration could want [pkg]'s notifications: the relay's cheap first test. */
     fun wants(pkg: String, integrations: List<NotificationIntegration<*>> = all): Boolean =
         integrations.any { pkg in it.match.packages }
+
+    /** Whether an integration for [pkg] wants its layout read every time. */
+    fun readsLayout(pkg: String, integrations: List<NotificationIntegration<*>> = all): Boolean =
+        integrations.any { pkg in it.match.packages && it.readsLayout }
 
     internal fun checked(list: List<NotificationIntegration<*>>): List<NotificationIntegration<*>> {
         val ids = HashSet<String>()
