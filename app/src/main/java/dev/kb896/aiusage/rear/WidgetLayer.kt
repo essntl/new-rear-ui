@@ -50,6 +50,9 @@ class WidgetLayer(
     private val placed = LinkedHashMap<String, Placed>()
     private var visible: WidgetPage? = null
 
+    /** The whole page, for backdrops. */
+    private val page_ = RectF(0f, 0f, dev.kb896.aiusage.Panel.WIDTH.toFloat(), dev.kb896.aiusage.Panel.HEIGHT.toFloat())
+
     /** The pages that have something for this layer to draw. */
     fun has(page: WidgetPage): Boolean = placed.values.any { it.instance.page == page }
 
@@ -101,6 +104,14 @@ class WidgetLayer(
     fun draw(canvas: Canvas, page: WidgetPage, inputs: WidgetInputs, style: WidgetStyle, wallMs: Long, frameMs: Long): Boolean {
         var animating = false
         val all = inputs.copy(battery = battery ?: inputs.battery, calendar = calendar.next ?: inputs.calendar)
+        // Backdrops first, under every widget, clipped to the page rather than to the widget.
+        for (p in placed.values) {
+            if (p.instance.page != page || !p.attached) continue
+            val save = canvas.save()
+            canvas.clipRect(page_)
+            p.widget.drawBackdrop(canvas, page_, frameOf(p, all, style, wallMs, frameMs))
+            canvas.restoreToCount(save)
+        }
         for (p in placed.values) {
             if (p.instance.page != page || !p.attached) continue
             val frame = frameOf(p, all, style, wallMs, frameMs)

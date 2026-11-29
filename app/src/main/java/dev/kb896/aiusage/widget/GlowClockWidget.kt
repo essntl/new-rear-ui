@@ -27,12 +27,47 @@ class GlowClockWidget : RearWidget() {
     override val sizes = listOf(WidgetSize(0.84f, 0.9f), WidgetSize(0.55f, 0.59f))
     override val keepsAspect = true
     override val options = listOf(
+        WidgetOption.Choice(
+            "style", "Style",
+            listOf(WidgetOption.Choice.Item(FILL, "Fill"), WidgetOption.Choice.Item(DISC, "Disc")),
+            default = FILL,
+            summary = "Fill lets the glow spread across the page behind the dial",
+        ),
         WidgetOption.Choice("glow", "Glow", GLOWS.map { WidgetOption.Choice.Item(it.first, it.second) }, default = "green"),
         WidgetOption.Toggle("seconds", "Seconds hand", default = false),
     )
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val cal: Calendar = Calendar.getInstance()
+
+    /** The glow chosen. */
+    private fun glowOf(frame: WidgetFrame): Int = colourOf(frame.settings.choice("glow"))
+
+    /**
+     * FILL: the dial's light spreads across the whole page, as the reference's does — brightest
+     * past the dial's lower right, falling through the colour into black at the far corners.
+     */
+    override fun drawBackdrop(canvas: Canvas, panel: android.graphics.RectF, frame: WidgetFrame) {
+        if (frame.settings.choice("style") != FILL) return
+        val b = frame.bounds
+        val r = min(b.width(), b.height()) / 2f
+        val glow = glowOf(frame)
+        val awake = 1f - frame.style.dim
+        paint.style = Paint.Style.FILL
+        paint.shader = RadialGradient(
+            b.centerX() + 0.45f * r, b.centerY() + 0.7f * r, maxOf(panel.width(), panel.height()) * 0.95f,
+            intArrayOf(
+                NativeKit.alpha(NativeKit.mix(glow, NativeKit.WHITE, 0.1f), (0xF0 * awake).toInt()),
+                NativeKit.alpha(glow, (0xC0 * awake).toInt()),
+                NativeKit.alpha(NativeKit.mix(glow, NativeKit.BLACK, 0.6f), (0xA0 * awake).toInt()),
+                NativeKit.alpha(NativeKit.BLACK, 0),
+            ),
+            floatArrayOf(0f, 0.3f, 0.66f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(panel, paint)
+        paint.shader = null
+    }
 
     override fun draw(canvas: Canvas, frame: WidgetFrame) {
         val b = frame.bounds
@@ -55,7 +90,10 @@ class GlowClockWidget : RearWidget() {
             floatArrayOf(0f, 0.28f, 0.66f, 1f),
             Shader.TileMode.CLAMP,
         )
-        paint.alpha = (255 * (0.18f + 0.82f * awake)).toInt()
+        // On the filled page the dial is a lens in the light, not the light itself: lighter,
+        // so the field round it shows through and the rim gives it its edge.
+        val fill = frame.settings.choice("style") == FILL
+        paint.alpha = (255 * (0.18f + 0.82f * awake) * (if (fill) 0.55f else 1f)).toInt()
         canvas.drawCircle(cx, cy, r, paint)
         // A second light from the top left, faint, so the dial has a curve to it.
         paint.shader = RadialGradient(cx - 0.55f * r, cy - 0.65f * r, 0.9f * r,
@@ -104,6 +142,8 @@ class GlowClockWidget : RearWidget() {
 
     companion object {
         const val ID = "clock.glow"
+        const val FILL = "fill"
+        const val DISC = "disc"
 
         /** The glows on offer, id to name; the ids are saved, never rename one. Colours in [COLOURS]. */
         val GLOWS = listOf(

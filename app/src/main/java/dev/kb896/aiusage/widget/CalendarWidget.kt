@@ -33,46 +33,70 @@ class CalendarWidget : RearWidget() {
     override fun draw(canvas: Canvas, frame: WidgetFrame) {
         val b = frame.bounds
         val e = frame.inputs.calendar
-        val radius = frame.style.radius
-        // The card: a faint glass on black.
-        paint.style = Paint.Style.FILL
-        paint.color = NativeKit.alpha(NativeKit.WHITE, 0x14)
-        canvas.drawRoundRect(b, radius, radius, paint)
-        val pad = minOf(b.width(), b.height()) * 0.14f
-        val left = b.left + pad + BAR_W + pad * 0.6f
-        val max = b.right - pad - left
-        val unit = b.height() / 4.2f
+        // Straight on the page's ground, as the other native surfaces are: no box round it,
+        // which made both the event and its absence read as a placeholder.
+        val unit = minOf(b.height() / 3.6f, b.width() / 9f)
 
         if (e == null) {
+            // Calm and intentional: a small calendar, and a sentence, quiet.
+            val s = unit * 0.9f
+            val cy = b.centerY()
+            val x = b.left + unit * 0.2f
+            calendarIcon(canvas, x, cy - s / 2f, s, NativeKit.alpha(NativeKit.WHITE, 0x8C))
             NativeKit.weigh(text, frame.style.face, 500)
-            text.textSize = unit * 0.7f
+            text.textSize = unit * 0.62f
             text.color = NativeKit.alpha(NativeKit.WHITE, 0x99)
-            NativeKit.fadeText(canvas, "Nothing else today", b.left + pad, b.centerY() + text.textSize * NativeKit.CAP / 2f, b.width() - 2 * pad, text)
+            NativeKit.fadeText(canvas, "No more events today", x + s + unit * 0.45f, cy + NativeKit.capHeight(text) / 2f, b.right - (x + s + unit * 0.45f), text)
             return
         }
         val color = if (e.color != 0) e.color or (0xFF shl 24) else frame.style.accent
-        rect.set(b.left + pad, b.top + pad, b.left + pad + BAR_W, b.bottom - pad)
+        val whenLine = whenOf(e, frame.wallMs, frame.inputs.is24Hour)
+        val place = e.location.takeIf { frame.settings.bool("location") && it.isNotBlank() }
+
+        // The block: the time, the title, the place; the bar beside it as tall as it is.
+        val timeSize = unit * 0.62f
+        val titleSize = unit * 1.0f
+        val placeSize = unit * 0.6f
+        val block = timeSize * NativeKit.CAP + unit * 1.3f + (if (place != null) unit * 1.0f else 0f)
+        val top = b.centerY() - block / 2f
+        rect.set(b.left + unit * 0.1f, top - unit * 0.12f, b.left + unit * 0.1f + BAR_W, top + block + unit * 0.2f)
+        paint.style = Paint.Style.FILL
         paint.color = color
         canvas.drawRoundRect(rect, BAR_W / 2f, BAR_W / 2f, paint)
+        val left = rect.right + unit * 0.45f
+        val max = b.right - left
 
-        val when_ = whenOf(e, frame.wallMs, frame.inputs.is24Hour)
-        NativeKit.weigh(text, frame.style.face, 500)
-        text.textSize = unit * 0.62f
-        text.color = NativeKit.mix(color, NativeKit.WHITE, 0.35f)
-        var y = b.top + pad + text.textSize * NativeKit.CAP
-        NativeKit.fadeText(canvas, when_, left, y, max, text)
+        NativeKit.weigh(text, frame.style.face, 560)
+        text.textSize = timeSize
+        text.color = NativeKit.mix(color, NativeKit.WHITE, 0.3f)
+        var y = top + timeSize * NativeKit.CAP
+        NativeKit.fadeText(canvas, whenLine, left, y, max, text)
         NativeKit.weigh(text, frame.style.face, 600)
-        text.textSize = unit * 1.0f
+        text.textSize = titleSize
         text.color = NativeKit.WHITE
-        y += unit * 1.35f
+        y += unit * 1.3f
         NativeKit.fadeText(canvas, e.title.ifBlank { "(No title)" }, left, y, max, text)
-        if (frame.settings.bool("location") && e.location.isNotBlank()) {
+        if (place != null) {
             NativeKit.weigh(text, frame.style.face, 450)
-            text.textSize = unit * 0.6f
+            text.textSize = placeSize
             text.color = NativeKit.alpha(NativeKit.WHITE, 0x99)
-            y += unit * 1.05f
-            NativeKit.fadeText(canvas, e.location, left, y, max, text)
+            y += unit * 1.0f
+            NativeKit.fadeText(canvas, place, left, y, max, text)
         }
+    }
+
+    /** A small calendar: an outlined page with its two rings and the line under its head. */
+    private fun calendarIcon(canvas: Canvas, x: Float, y: Float, s: Float, ink: Int) {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = s * 0.08f
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.color = ink
+        rect.set(x, y + s * 0.12f, x + s, y + s)
+        canvas.drawRoundRect(rect, s * 0.18f, s * 0.18f, paint)
+        canvas.drawLine(x, y + s * 0.38f, x + s, y + s * 0.38f, paint)
+        canvas.drawLine(x + s * 0.3f, y, x + s * 0.3f, y + s * 0.22f, paint)
+        canvas.drawLine(x + s * 0.7f, y, x + s * 0.7f, y + s * 0.22f, paint)
+        paint.style = Paint.Style.FILL
     }
 
     /** "Now · 25 min left", "14:00 – 15:00", "Tomorrow 09:30", "All day". */
@@ -80,7 +104,7 @@ class CalendarWidget : RearWidget() {
 
     companion object {
         const val ID = "calendar.next"
-        private const val BAR_W = 6f
+        private const val BAR_W = 7f
 
         internal fun whenOf(e: WidgetInputs.CalendarNext, nowMs: Long, h24: Boolean, cal: Calendar = Calendar.getInstance()): String {
             if (e.allDay) return "All day"

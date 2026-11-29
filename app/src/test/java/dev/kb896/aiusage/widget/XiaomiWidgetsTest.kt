@@ -48,7 +48,7 @@ class XiaomiWidgetsTest {
     @Test fun `the new widgets are in the registry, can be added to the clock page, and keep their option keys`() {
         val ids = WidgetRegistry.addable(WidgetPage.CLOCK).map { it.id }
         assertTrue(ids.containsAll(listOf(GlowClockWidget.ID, StackedClockWidget.ID, BatteryWidget.ID, CalendarWidget.ID)))
-        assertEquals(listOf("glow", "seconds"), GlowClockWidget().options.map { it.key })
+        assertEquals(listOf("style", "glow", "seconds"), GlowClockWidget().options.map { it.key })
         assertEquals(listOf("accent", "date", "image", "side"), StackedClockWidget().options.map { it.key })
     }
 }

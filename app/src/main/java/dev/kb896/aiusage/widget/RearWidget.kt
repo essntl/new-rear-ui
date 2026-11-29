@@ -71,6 +71,13 @@ abstract class RearWidget {
     /** One frame, inside [WidgetFrame.bounds]. Never allocate here if it can be helped. */
     abstract fun draw(canvas: Canvas, frame: WidgetFrame)
 
+    /**
+     * What it lays on the page BEHIND every widget, unclipped by its own bounds: a light that
+     * fills the panel (the glow clock's). [panel] is the whole page, panel units. Most widgets
+     * draw nothing here; one that does must keep it soft, since others stand on it.
+     */
+    open fun drawBackdrop(canvas: Canvas, panel: RectF, frame: WidgetFrame) {}
+
     /** A tap inside its bounds. True if it used it; false lets it fall through to the page. */
     open fun onTap(x: Float, y: Float, frame: WidgetFrame): Boolean = false
 

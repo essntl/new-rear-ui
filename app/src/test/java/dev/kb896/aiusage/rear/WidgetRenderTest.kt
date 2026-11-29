@@ -44,8 +44,12 @@ class WidgetRenderTest {
     private fun draw(name: String, w: RearWidget, values: Map<String, String> = emptyMap(), inputs: WidgetInputs = WidgetInputs.NONE, at: NormRect? = null) =
         PanelRender.render(name) { c ->
             val bounds = PanelArea.toPanel(at ?: NormRect.centred(w.sizes.first()), RectF())
+            val frame = WidgetFrame(bounds, WidgetSettings(values, w.options), inputs, style, wall, 0L)
+            // As WidgetLayer draws: the backdrop on the whole page, then the widget in its box.
+            val page = RectF(0f, 0f, dev.kb896.aiusage.Panel.WIDTH.toFloat(), dev.kb896.aiusage.Panel.HEIGHT.toFloat())
+            c.save(); c.clipRect(page); w.drawBackdrop(c, page, frame); c.restore()
             c.save(); c.clipRect(bounds)
-            w.draw(c, WidgetFrame(bounds, WidgetSettings(values, w.options), inputs, style, wall, 0L))
+            w.draw(c, frame)
             c.restore()
         }
 
@@ -53,6 +57,7 @@ class WidgetRenderTest {
         val bmp = draw("widget-glow-clock", GlowClockWidget())
         assertTrue(PanelRender.lit(bmp, RectF(400f, 100f, 800f, 470f)) > 200)
         draw("widget-glow-clock-violet", GlowClockWidget(), mapOf("glow" to "violet", "seconds" to "true"))
+        draw("widget-glow-clock-disc", GlowClockWidget(), mapOf("style" to "disc"))
     }
 
     @Test fun `the stacked clock, alone and with a picture beside it`() {
