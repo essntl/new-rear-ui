@@ -78,6 +78,23 @@ class LiveCardRenderTest {
         assertGapClear(bmp)
     }
 
+    /** What Maps' notification becomes, through the real parser, in English and in Chinese. */
+    @Test fun `google maps, read and drawn`() {
+        val maps = dev.kb896.aiusage.widget.GoogleMapsNavigation()
+        fun snap(t: String, d: String, s: String) = dev.kb896.aiusage.widget.NotificationSnapshot(
+            pkg = dev.kb896.aiusage.widget.GoogleMapsNavigation.PACKAGE, key = "k",
+            remoteById = mapOf("nav_title" to t, "nav_description" to d, "nav_time" to s),
+        )
+        maps.read(snap("900 m", "Go", "20 min · 10 km · 10:52"))
+        val en = maps.read(snap("350 m", "Turn left onto Karl Johans gate", "12 min · 4.2 km · 10:42"))!!
+        assertGapClear(PanelRender.render("live-card-maps-en") { c -> painter.draw(c, en, 0f, arrow(), 0, listOf("Exit navigation"), 0L, time = "10:30") })
+        // The summary is wider than the column beside the arrow: it wraps, and fades, before it.
+        val zh = maps.read(snap("350 米", "向左转进入中山路然后靠右行驶进入延安高架路", "12 分钟 · 4.2 公里 · 上午10:42 到达"))!!
+        assertGapClear(PanelRender.render("live-card-maps-zh") { c -> painter.draw(c, zh, 0f, arrow(), 0, listOf("退出导航"), 0L, time = "10:30") })
+        val nb = maps.read(snap("1,2 km", "Ta til høyre inn på Kronprinsesse Märthas plass", "1 t 5 min · 98 km · ankomst 11:47"))!!
+        assertGapClear(PanelRender.render("live-card-maps-nb") { c -> painter.draw(c, nb, 0f, arrow(), 0, listOf("Avslutt navigering"), 0L, time = "10:30") })
+    }
+
     @Test fun `a delivery card, still working it out`() {
         PanelRender.render("live-card-delivery") { c ->
             painter.draw(
