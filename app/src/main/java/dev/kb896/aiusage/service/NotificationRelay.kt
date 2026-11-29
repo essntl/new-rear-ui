@@ -108,6 +108,12 @@ class NotificationRelay : NotificationListenerService() {
         }
         // Uber's ride says what it is only in a drawing of its own: see UberLive.
         val uber = if (UberLive.isRide(sbn.packageName, n.channelId)) UberLive.read(this, n) else null
+        // AN INTEGRATION'S READING (widget.NotificationIntegration): Maps' turn as a figure, a
+        // unit and a line, rather than the notification's words as they come. Only for the apps
+        // an integration names, so the config is read for nothing else.
+        val card = runCatching {
+            IntegrationSnapshots.card(this, sbn, ConfigStore(this).load().widgetsResolved)
+        }.onFailure { Log.w(TAG, "integration failed on ${sbn.packageName}: ${it.message}") }.getOrNull()
         val extras = n.extras
         // HYPEROS'S OWN LIVE NOTIFICATIONS ("focus", the island at the top of the front). An app
         // written for it — Amap — posts the turn and its arrow as a second notification that is
@@ -140,7 +146,7 @@ class NotificationRelay : NotificationListenerService() {
                 n.category == android.app.Notification.CATEGORY_TRANSPORT,
             own = LiveActivities.ours(sbn.packageName, packageName),
             // Android 16's FLAG_PROMOTED_ONGOING: the system's own "this is a live update".
-            promoted = n.flags and 0x00040000 != 0 || focus != null || uber != null,
+            promoted = n.flags and 0x00040000 != 0 || focus != null || uber != null || card != null,
             hasWords = title.isNotBlank() || text.isNotBlank(),
         ) && (focus != null || focusKeys[sbn.packageName].let { it == null || it == sbn.key })
         if (!isLive) {
@@ -258,6 +264,7 @@ class NotificationRelay : NotificationListenerService() {
                 .putExtra(RearActivity.EXTRA_LIVE_SEG_LENGTHS, lengths)
                 .putExtra(RearActivity.EXTRA_LIVE_SEG_COLORS, colors)
                 .putExtra(RearActivity.EXTRA_LIVE_TRACKER, tracker)
+                .putExtra(RearActivity.EXTRA_LIVE_CARD, card?.encode().orEmpty())
                 // A call with no colour of its own is green, as a call is everywhere — not whatever
                 // its app's icon comes to, or grey where that cannot be had.
                 .putExtra(RearActivity.EXTRA_LIVE_COLOR, if (call && n.color == 0) CALL_GREEN else n.color)
@@ -377,6 +384,15 @@ class NotificationRelay : NotificationListenerService() {
     private fun press(key: String, index: Int) {
         runCatching {
             val sbn = activeNotifications?.firstOrNull { it.key == key } ?: run { Log.w(TAG, "live action $index: its notification is gone"); return }
+            if (index == LiveActivities.OPEN) {
+                // The card itself, tapped: the app, as tapping its notification on the front opens it.
+                val open = sbn.notification.contentIntent ?: run { Log.w(TAG, "live open: ${sbn.packageName} has nothing to open"); return }
+                Log.i(TAG, "live open: ${sbn.packageName}")
+                val options = android.app.ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                open.send(this, 0, null, null, null, null, options.toBundle())
+                return
+            }
             if (index == LiveActivities.SILENCE) {
                 Log.i(TAG, "live action: a ringing call silenced")
                 if (Graph.of(this).bridge.silenceRinger()) { silenced.add(key); live(sbn) }
