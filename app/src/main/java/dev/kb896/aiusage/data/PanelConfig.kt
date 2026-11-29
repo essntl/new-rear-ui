@@ -640,6 +640,16 @@ data class PanelConfig(
     /** The lyrics round the record; null: the title's colour, which they had before. */
     val mediaLyricsColor: Int? = null,
     val mediaArt: MediaArt = MediaArt.SQUARE,
+    /**
+     * How the music page looks: [MEDIA_NATIVE], HyperOS's own back-screen player (the cover
+     * as a tile, its colour as the light, three plain glyphs — NativeMediaPainter), or
+     * [MEDIA_CLASSIC], the record and its rings, with lyrics, scrubbing and volume. Native is
+     * the default, for new configs and old alike: the classic one is a choice away, with
+     * every setting it had kept as it was. A string, as [clockFace] is; anything unknown is native.
+     */
+    val mediaStyle: String = MEDIA_NATIVE,
+    /** The native player's thin line for how far into the track it is. */
+    val mediaProgressLine: Boolean = true,
 
 
     /**
@@ -844,6 +854,9 @@ data class PanelConfig(
     /** [clockColor] or the shared extras colour. Same for the two below. */
     val clockTint: Int get() = clockColor ?: extrasColor
 
+    /** The native music player (NativeMediaPainter), unless the classic one was chosen. */
+    val nativeMedia: Boolean get() = mediaStyle != MEDIA_CLASSIC
+
     /** The analog face is chosen; anything else is the digital one. */
     val analogClock: Boolean get() = clockFace == FACE_ANALOG
 
@@ -975,6 +988,8 @@ data class PanelConfig(
         const val CLOCK_GLASS_TINT = 0.35f
 
         const val FACE_DIGITAL = "digital"
+        const val MEDIA_NATIVE = "native"
+        const val MEDIA_CLASSIC = "classic"
         const val FACE_ANALOG = "analog"
 
         /**

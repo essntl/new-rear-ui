@@ -6297,7 +6297,8 @@ class RearDialView(context: Context) : View(context) {
             // the media page arrives as a page, sliding up from below while the clock
             // page slides away above it. The rings stay put: they are the lenses'.
             if (gone) canvas.translate(0f, (1f - paging) * Panel.HEIGHT)
-            drawMediaPage(canvas, paging, dx, dy, panelPush, geometry, volumeFraction)
+            if (config.nativeMedia) drawNativeMedia(canvas, if (gone) 1f else paging, paging, dx, dy)
+            else drawMediaPage(canvas, paging, dx, dy, panelPush, geometry, volumeFraction)
 
             canvas.restore()
         } else if (paging <= 0.001f) {
@@ -7417,6 +7418,13 @@ class RearDialView(context: Context) : View(context) {
             // anything: a drag has to be watched from the start to be recognised at all.
             android.view.MotionEvent.ACTION_DOWN -> {
                 drag = Drag.UNDECIDED
+                // The native player's button under the finger goes down at once (nativePress).
+                if (config.nativeMedia && onMedia != null) {
+                    nativePressed = mediaCommands.indexOf(onMedia)
+                    nativePressDown = true
+                    nativePressAt = android.os.SystemClock.uptimeMillis()
+                    invalidate()
+                }
                 downX = event.x
                 downY = event.y
                 dragInBounds = true
@@ -7442,6 +7450,8 @@ class RearDialView(context: Context) : View(context) {
                     // Region AND axis, both. Each control owns one direction in one
                     // place, so the other two remain reachable from inside it.
                     val sideways = dxTravel > dyTravel
+                    // A swipe that began on a button is not a press of it.
+                    releaseNativePress()
                     drag = when {
                         !sideways && onVolume -> Drag.VOLUME
                         sideways && onScrub -> Drag.SCRUB
@@ -7508,6 +7518,7 @@ class RearDialView(context: Context) : View(context) {
                 }
             }
             android.view.MotionEvent.ACTION_CANCEL -> {
+                releaseNativePress()
                 if (drag == Drag.SIDE) side.release(event.x, android.os.SystemClock.uptimeMillis())
                 if (drag == Drag.SNAP) snap.release(event.y, android.os.SystemClock.uptimeMillis())
                 // The system taking the gesture away is not a decision to commit to it.
@@ -7517,6 +7528,7 @@ class RearDialView(context: Context) : View(context) {
                 false
             }
             android.view.MotionEvent.ACTION_UP -> {
+                releaseNativePress()
                 if (drag == Drag.SIDE || drag == Drag.SNAP) {
                     if (drag == Drag.SIDE) side.release(event.x, android.os.SystemClock.uptimeMillis())
                     else snap.release(event.y, android.os.SystemClock.uptimeMillis())
@@ -11006,6 +11018,8 @@ class RearDialView(context: Context) : View(context) {
         notice: Float,
         rings: PanelGeometry,
     ) {
+        // The native player has its cover as a tile on its own page (drawNativeMedia): no record.
+        if (config.nativeMedia) return
         // The track that is playing, or the one that just stopped. A cover cannot leave
         // if it is deleted the instant the music ends — this used to return here and the
         // disc simply blinked out, which is the one exit a physical object never makes.
@@ -12592,6 +12606,70 @@ class RearDialView(context: Context) : View(context) {
      * canvas is not translated by the page offset: the page does not slide in, it
      * assembles in place as the readout clears.
      */
+    /** The native music player (PanelConfig.mediaStyle): see NativeMediaPainter. Outfit, as HyperOS sets it. */
+    private val nativeMediaPainter by lazy { NativeMediaPainter(PanelType.of(resources, dev.kb896.aiusage.data.PanelTheme.GLASS)) }
+
+    /** Which of its three buttons a finger is on (-1 none), and since when it went down or came up. */
+    private var nativePressed = -1
+    private var nativePressDown = false
+    private var nativePressAt = 0L
+
+    /** The finger has lifted (or the press became a swipe): the button comes back up from where it is. */
+    private fun releaseNativePress() {
+        if (nativePressed < 0 || !nativePressDown) return
+        val now = android.os.SystemClock.uptimeMillis()
+        val at = nativePress(now)
+        nativePressDown = false
+        // Back up from as far down as it got, not from all the way.
+        nativePressAt = now - ((1f - at) * NATIVE_PRESS_OUT_MS).toLong()
+        invalidate()
+    }
+
+    /** How far the pressed button is pushed in, 0..1: in quickly, out softly. */
+    private fun nativePress(now: Long): Float {
+        if (nativePressed < 0) return 0f
+        val t = (now - nativePressAt).toFloat()
+        return if (nativePressDown) (t / NATIVE_PRESS_IN_MS).coerceIn(0f, 1f)
+        else (1f - t / NATIVE_PRESS_OUT_MS).coerceIn(0f, 1f).also { if (it <= 0f) nativePressed = -1 }
+    }
+
+    /**
+     * THE NATIVE MUSIC PAGE, in place of [drawMediaPage]: HyperOS's own back-screen player. Its
+     * buttons answer through the same strip the classic page's do (mediaAt), so a press is a
+     * press whichever style draws it; the classic page's volume strip and scrub area are not
+     * part of this one, and are cleared. [alpha] how present the page is; [paging] how far it
+     * has arrived, for when its buttons may be pressed.
+     */
+    private fun drawNativeMedia(canvas: Canvas, alpha: Float, paging: Float, dx: Float, dy: Float) {
+        val m = media ?: return
+        val now = java.util.Calendar.getInstance()
+        val twelve = config.twelveHour(android.text.format.DateFormat.is24HourFormat(context))
+        val time = if (twelve) "%d:%02d".format((now.get(java.util.Calendar.HOUR) + 11) % 12 + 1, now.get(java.util.Calendar.MINUTE))
+        else "%02d:%02d".format(now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE))
+        val art = coverArt(m.artPath)
+        val p = nativeMediaPainter
+        p.progressLine = config.mediaProgressLine
+        val hits = p.draw(
+            canvas,
+            NativeMediaPainter.Track(
+                m.title, m.artist, playGate.shown, art,
+                if (art != null) coverKey.orEmpty() else "none",
+                MediaLayout.progress(m.elapsed(SystemClock.elapsedRealtime()), m.durationMs),
+            ),
+            frameNowMs, time, alpha, nativePressed, nativePress(frameNowMs),
+        )
+        if (p.animating || nativePressed >= 0 || m.playing) animating = true
+        volumeBar = null
+        scrubBar = null
+        if (paging >= 0.999f && lockSwap(frameNowMs) <= 0.001f) {
+            mediaStripPage = mediaPage
+            mediaStrip = android.graphics.RectF(hits.band.left - dx, hits.band.top - dy, hits.band.right - dx, hits.band.bottom - dy)
+            mediaCentres = hits.centres.map { it - dx }
+        } else {
+            mediaStrip = null
+        }
+    }
+
     private fun drawMediaPage(
         canvas: Canvas,
         paging: Float,
@@ -16375,6 +16453,9 @@ class RearDialView(context: Context) : View(context) {
 
         /** Where the readout sits in the pager now that something is above it. */
         const val PAGE_READOUT = 1
+        /** The native player's press: down in this long, up again in this long. */
+        private const val NATIVE_PRESS_IN_MS = 70f
+        private const val NATIVE_PRESS_OUT_MS = 240f
         const val PAGE_NOTICES = 0
         const val PAGE_MEDIA = 2
 
